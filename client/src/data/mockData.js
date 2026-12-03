@@ -1,4 +1,4 @@
-// Client-side fallback mock data and initial states
+// Mock Data engine for Travel With Me (40 Curated Vietnam Tours)
 export const mockCategories = [
   {
     id: "cat-1",
@@ -34,7 +34,7 @@ export const mockCategories = [
   }
 ];
 
-export const mockTours = [
+const TOUR_BLUEPRINTS = [
   {
     id: "tour-1",
     title: "Khám Phá Di Sản Vịnh Hạ Long - Du Thuyền 5 Sao Sang Trọng",
@@ -47,75 +47,12 @@ export const mockTours = [
     durationNights: 1,
     transportType: "BUS",
     tourType: "RESORT",
-    ratingAverage: 4.9,
+    ratingAverage: 4.95,
     reviewCount: 142,
     isFeatured: true,
+    adultPrice: 3250000,
     thumbnailUrl: "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1000&q=80",
-    albumImages: [
-      "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1200&q=80",
-      "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80",
-      "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1200&q=80"
-    ],
-    overviewDescription: "Trải nghiệm kỳ nghỉ xa hoa trên du thuyền 5 sao đẳng cấp quốc tế lênh đênh giữa lòng kỳ quan thiên nhiên thế giới Vịnh Hạ Long. Thưởng thức buffet hải sản tươi sống, chèo kayak qua hang Sáng Tối, ngắm hoàng hôn trên boong tàu và tham gia lớp học nấu ăn truyền thống.",
-    inclusions: "Xe Limousine Dcar đưa đón khứ hồi Hà Nội - Tuần Châu; 01 đêm nghỉ phòng ban công riêng hướng biển trên du thuyền; 04 bữa ăn thượng hạng theo chương trình; Chèo thuyền kayak, đò nan thăm hang động; Vé thắng cảnh vịnh Hạ Long; Tiệc trà chiều ngắm hoàng hôn.",
-    exclusions: "Chi phí đồ uống gọi thêm tại quầy bar; Dịch vụ Spa & Massage trên tàu; Thuế VAT; Tiền tip cho thủy thủ đoàn.",
-    cancellationPolicy: "Hủy trước 15 ngày hoàn 100%; Hủy 7 - 14 ngày hoàn 70%; Hủy 3 - 6 ngày hoàn 50%; Dưới 3 ngày không hoàn tiền.",
-    schedules: [
-      {
-        id: "sch-101",
-        departureDate: "2026-10-25",
-        returnDate: "2026-10-26",
-        adultPrice: 3250000,
-        childPrice: 2450000,
-        infantPrice: 500000,
-        maxCapacity: 30,
-        minCapacity: 10,
-        bookedSlots: 22,
-        status: "AVAILABLE"
-      },
-      {
-        id: "sch-102",
-        departureDate: "2026-11-02",
-        returnDate: "2026-11-03",
-        adultPrice: 3450000,
-        childPrice: 2600000,
-        infantPrice: 500000,
-        maxCapacity: 30,
-        minCapacity: 10,
-        bookedSlots: 28,
-        status: "AVAILABLE"
-      },
-      {
-        id: "sch-103",
-        departureDate: "2026-11-10",
-        returnDate: "2026-11-11",
-        adultPrice: 3150000,
-        childPrice: 2350000,
-        infantPrice: 500000,
-        maxCapacity: 30,
-        minCapacity: 10,
-        bookedSlots: 30,
-        status: "SOLD_OUT"
-      }
-    ],
-    itineraries: [
-      {
-        dayNumber: 1,
-        title: "Hà Nội - Vịnh Hạ Long - Chèo Kayak Hang Luồn - Sunset Party",
-        description: "08:30 Xe đón quý khách tại Hà Nội, di chuyển cao tốc đến Cảng Tuần Châu. 11:45 Lên du thuyền, nhận phòng và thưởng thức bữa trưa buffet hải sản tươi ngon. Chiều chèo kayak khám phá vẻ đẹp kỳ ảo của Hang Luồn và tắm biển đảo Ti Tốp.",
-        activities: ["Đón khách cao tốc Hà Nội", "Thưởng thức hải sản vịnh", "Chèo thuyền Kayak", "Sunset Party & Cooking Class"],
-        meals: "Trưa, Tối",
-        hotel: "Du thuyền Catherine 5 sao Hạ Long"
-      },
-      {
-        dayNumber: 2,
-        title: "Tập Thái Cực Quyền - Hang Sửng Sốt - Trở về Hà Nội",
-        description: "06:15 Đón bình minh và tập Thái Cực Quyền trên Sundeck. Dùng điểm tâm sáng nhẹ. Tham quan Hang Sửng Sốt - hang động đẹp nhất vịnh với vô vàn nhũ đá lấp lánh. Trưa dùng brunch và cập cảng Tuần Châu, xe đưa đoàn về lại Hà Nội.",
-        activities: ["Tập Tai Chi đón bình minh", "Khám phá Hang Sửng Sốt", "Check-out & Thưởng thức Brunch", "Xe đưa về điểm hẹn"],
-        meals: "Sáng, Trưa",
-        hotel: "Kết thúc tour"
-      }
-    ]
+    overviewDescription: "Trải nghiệm kỳ nghỉ xa hoa trên du thuyền 5 sao đẳng cấp quốc tế giữa lòng kỳ quan thiên nhiên thế giới Vịnh Hạ Long. Thưởng thức buffet hải sản tươi sống, chèo kayak qua hang Sáng Tối và ngắm hoàng hôn trên boong tàu."
   },
   {
     id: "tour-2",
@@ -129,79 +66,12 @@ export const mockTours = [
     durationNights: 3,
     transportType: "PLANE",
     tourType: "CULTURAL",
-    ratingAverage: 4.8,
+    ratingAverage: 4.9,
     reviewCount: 210,
     isFeatured: true,
+    adultPrice: 5890000,
     thumbnailUrl: "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=1000&q=80",
-    albumImages: [
-      "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=1200&q=80",
-      "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1200&q=80",
-      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80"
-    ],
-    overviewDescription: "Hành trình di sản miền Trung rực rỡ sắc màu: Chạm tay vào mây trời tại Cầu Vàng - Bà Nà Hills, thả đèn hoa đăng lung linh trên dòng sông Hoài thơ mộng ở Phố Cổ Hội An, và ngắm nhìn tượng Phật Bà Quan Âm cao nhất Việt Nam tại Chùa Linh Ứng Sơn Trà.",
-    inclusions: "Vé máy bay khứ hồi gồm 20kg ký gửi; Khách sạn 4 sao trung tâm gần biển Mỹ Khê; Vé cáp treo Bà Nà Hills + Buffet trưa đỉnh Bà Nà; Vé tham quan Phố Cổ Hội An; Hướng dẫn viên suốt tuyến tận tâm.",
-    exclusions: "Chi phí cá nhân; Vé xem show 'Ký Ức Hội An'; Nước uống trong bữa ăn.",
-    cancellationPolicy: "Hủy trước 15 ngày hoàn 100%; Hủy 7 - 14 ngày hoàn 70%; Hủy 3 - 6 ngày hoàn 50%; Dưới 3 ngày không hoàn tiền.",
-    schedules: [
-      {
-        id: "sch-201",
-        departureDate: "2026-10-28",
-        returnDate: "2026-10-31",
-        adultPrice: 5890000,
-        childPrice: 4500000,
-        infantPrice: 900000,
-        maxCapacity: 35,
-        minCapacity: 15,
-        bookedSlots: 26,
-        status: "AVAILABLE"
-      },
-      {
-        id: "sch-202",
-        departureDate: "2026-11-05",
-        returnDate: "2026-11-08",
-        adultPrice: 6190000,
-        childPrice: 4700000,
-        infantPrice: 900000,
-        maxCapacity: 35,
-        minCapacity: 15,
-        bookedSlots: 18,
-        status: "AVAILABLE"
-      }
-    ],
-    itineraries: [
-      {
-        dayNumber: 1,
-        title: "Đón sân bay Đà Nẵng - Bán Đảo Sơn Trà - Biển Mỹ Khê",
-        description: "Xe và HDV đón đoàn tại sân bay Quốc tế Đà Nẵng. Khởi hành viếng Chùa Linh Ứng Bãi Bụt. Tự do tắm biển Mỹ Khê - một trong những bãi biển quyến rũ nhất hành tinh.",
-        activities: ["Đón sân bay", "Viếng Linh Ứng Tự", "Tắm biển Mỹ Khê", "Ngắm Cầu Rồng phun lửa"],
-        meals: "Trưa, Tối",
-        hotel: "Khách sạn Stella Maris 4 sao Đà Nẵng"
-      },
-      {
-        dayNumber: 2,
-        title: "Khu du lịch Bà Nà Hills - Cầu Vàng - Fantasy Park",
-        description: "Trải nghiệm hệ thống cáp treo đạt kỷ lục Guinness. Check-in siêu phẩm Cầu Vàng Bàn Tay Khổng Lồ, Làng Pháp cổ kính và thỏa sức vui chơi tại Fantasy Park.",
-        activities: ["Cáp treo Bà Nà", "Check-in Cầu Vàng", "Buffet trưa hơn 100 món", "Khu vui chơi Fantasy"],
-        meals: "Sáng, Trưa, Tối",
-        hotel: "Khách sạn Stella Maris 4 sao Đà Nẵng"
-      },
-      {
-        dayNumber: 3,
-        title: "Ngũ Hành Sơn - Làng Đá Mỹ Nghệ - Đêm Phố Cổ Hội An",
-        description: "Tham quan Ngũ Hành Sơn hùng vĩ, ghé làng đá Non Nước. Chiều đến Hội An bách bộ ngắm Chùa Cầu, nhà cổ trăm năm, thưởng thức cao lầu và chèo thuyền thả hoa đăng.",
-        activities: ["Ngũ Hành Sơn", "Khám phá Hội An", "Ẩm thực xứ Quảng", "Thả hoa đăng sông Hoài"],
-        meals: "Sáng, Trưa, Tối",
-        hotel: "Khách sạn Stella Maris 4 sao Đà Nẵng"
-      },
-      {
-        dayNumber: 4,
-        title: "Chợ Hàn đặc sản - Mua sắm quà lưu niệm - Tiễn sân bay",
-        description: "Dùng buffet sáng tại khách sạn. Quý khách tự do ghé Chợ Hàn mua chả bò, hải sản khô làm quà. Xe đưa đoàn ra sân bay hoàn tất chuyến đi.",
-        activities: ["Mua sắm Chợ Hàn", "Check out khách sạn", "Tiễn sân bay"],
-        meals: "Sáng",
-        hotel: "Kết thúc tour"
-      }
-    ]
+    overviewDescription: "Hành trình di sản miền Trung rực rỡ sắc màu: Chạm tay vào mây trời tại Cầu Vàng - Bà Nà Hills, thả đèn hoa đăng trên dòng sông Hoài thơ mộng ở Phố Cổ Hội An và viếng Chùa Linh Ứng Sơn Trà."
   },
   {
     id: "tour-3",
@@ -216,69 +86,11 @@ export const mockTours = [
     transportType: "BUS",
     tourType: "TREKKING",
     ratingAverage: 4.9,
-    reviewCount: 96,
+    reviewCount: 164,
     isFeatured: true,
+    adultPrice: 3890000,
     thumbnailUrl: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1000&q=80",
-    albumImages: [
-      "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80",
-      "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1200&q=80"
-    ],
-    overviewDescription: "Chạm tay vào 'Nóc nhà Đông Dương' ở độ cao 3.143m huyền thoại. Lạc bước giữa những thảm ruộng bậc thang mộng mơ, thưởng thức lẩu cá tầm nóng hổi và cảm nhận nét văn hóa độc đáo của đồng bào H'Mông, Dao Đỏ.",
-    inclusions: "Xe Cabin đôi cao cấp giường nằm êm ái khứ hồi; Khách sạn 4 sao view thung lũng Mường Hoa; Vé cáp treo Fansipan khứ hồi; Vé tham quan Bản Cát Cát; Ăn các bữa đặc sản vùng cao.",
-    exclusions: "Vé tàu hỏa leo núi Mường Hoa; Chi phí thuê trang phục dân tộc; Đồ uống cá nhân.",
-    cancellationPolicy: "Hủy trước 15 ngày hoàn 100%; Hủy 7 - 14 ngày hoàn 70%; Hủy 3 - 6 ngày hoàn 50%; Dưới 3 ngày không hoàn tiền.",
-    schedules: [
-      {
-        id: "sch-301",
-        departureDate: "2026-10-30",
-        returnDate: "2026-11-01",
-        adultPrice: 3890000,
-        childPrice: 2890000,
-        infantPrice: 400000,
-        maxCapacity: 25,
-        minCapacity: 10,
-        bookedSlots: 15,
-        status: "AVAILABLE"
-      },
-      {
-        id: "sch-302",
-        departureDate: "2026-11-06",
-        returnDate: "2026-11-08",
-        adultPrice: 3990000,
-        childPrice: 2990000,
-        infantPrice: 400000,
-        maxCapacity: 25,
-        minCapacity: 10,
-        bookedSlots: 24,
-        status: "AVAILABLE"
-      }
-    ],
-    itineraries: [
-      {
-        dayNumber: 1,
-        title: "Hà Nội - Cao tốc Lào Cai - Sa Pa - Bản Cát Cát thơ mộng",
-        description: "Khởi hành từ Hà Nội theo cao tốc Nội Bài - Lào Cai. Đến thị xã Sa Pa dùng bữa trưa lẩu cá hồi. Chiều bách bộ xuống Bản Cát Cát, ngắm thác Tiên Sa và guồng nước khổng lồ.",
-        activities: ["Di chuyển xe cabin êm ái", "Bản Cát Cát mộng mơ", "Check-in cầu gỗ", "Thưởng thức lẩu cá hồi"],
-        meals: "Trưa, Tối",
-        hotel: "Bamboo Sa Pa Hotel 4 sao"
-      },
-      {
-        dayNumber: 2,
-        title: "Chinh phục đỉnh Fansipan 3.143m - Đèo Ô Quy Hồ tráng lệ",
-        description: "Đi cáp treo băng qua biển mây bồng bềnh lên đỉnh Fansipan. Viếng quần thể tâm linh kỳ vĩ. Chiều ngắm hoàng hôn đỏ rực tại Cổng trời Đèo Ô Quy Hồ.",
-        activities: ["Cáp treo Fansipan", "Chạm mốc 3.143m", "Cổng trời Ô Quy Hồ", "Chợ đêm Sa Pa"],
-        meals: "Sáng, Trưa, Tối",
-        hotel: "Bamboo Sa Pa Hotel 4 sao"
-      },
-      {
-        dayNumber: 3,
-        title: "Nhà Thờ Đá Sa Pa - Mua sắm đặc sản mầm đá - Hà Nội",
-        description: "Bách bộ tham quan Nhà thờ đá cổ kính, dạo hồ Sa Pa và mua quà đặc sản thịt trâu gác bếp, hạt dẻ nóng. Lên xe trở về Hà Nội.",
-        activities: ["Check-in Nhà thờ đá", "Mua quà đặc sản", "Khởi hành về Hà Nội"],
-        meals: "Sáng, Trưa",
-        hotel: "Kết thúc tour"
-      }
-    ]
+    overviewDescription: "Chạm tay vào Nóc nhà Đông Dương ở độ cao 3.143m huyền thoại. Lạc bước giữa những thảm ruộng bậc thang mộng mơ, thưởng thức lẩu cá tầm nóng hổi và cảm nhận văn hóa bản địa Tây Bắc."
   },
   {
     id: "tour-4",
@@ -295,86 +107,810 @@ export const mockTours = [
     ratingAverage: 4.95,
     reviewCount: 318,
     isFeatured: true,
+    adultPrice: 6990000,
     thumbnailUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80",
-    albumImages: [
-      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
-      "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1200&q=80"
-    ],
-    overviewDescription: "Tận hưởng kỳ nghỉ biển đỉnh cao tại Phú Quốc: Tour cano lặn ngắm san hô tại 4 hòn đảo đẹp nhất vịnh Thái Lan, ngắm hoàng hôn rực rỡ tại Sunset Sanato, xem show thực cảnh triệu đô Sắc Màu Venice tại 'Thành phố không ngủ' Grand World.",
-    inclusions: "Vé máy bay khứ hồi Vietjet/Vietnam Airlines; 3 đêm Resort 5 sao có bãi biển riêng; Tour cano 4 đảo + Flycam chụp ảnh chuyên nghiệp; Vé xem show nhạc nước Venice; Xe du lịch đời mới.",
-    exclusions: "Vé vào cổng VinWonders & Safari; Chi phí câu mực đêm tự túc.",
-    cancellationPolicy: "Hủy trước 15 ngày hoàn 100%; Hủy 7 - 14 ngày hoàn 70%; Hủy 3 - 6 ngày hoàn 50%; Dưới 3 ngày không hoàn tiền.",
-    schedules: [
-      {
-        id: "sch-401",
-        departureDate: "2026-11-01",
-        returnDate: "2026-11-04",
-        adultPrice: 6990000,
-        childPrice: 5290000,
-        infantPrice: 990000,
-        maxCapacity: 30,
-        minCapacity: 12,
-        bookedSlots: 20,
-        status: "AVAILABLE"
-      },
-      {
-        id: "sch-402",
-        departureDate: "2026-11-15",
-        returnDate: "2026-11-18",
-        adultPrice: 7290000,
-        childPrice: 5590000,
-        infantPrice: 990000,
-        maxCapacity: 30,
-        minCapacity: 12,
-        bookedSlots: 10,
-        status: "AVAILABLE"
-      }
-    ],
-    itineraries: [
-      {
-        dayNumber: 1,
-        title: "Đón sân bay Phú Quốc - Check-in Resort - Sunset Sanato",
-        description: "Xe đón khách tại sân bay Quốc tế Phú Quốc, nhận phòng resort nghỉ ngơi. Chiều đến Sunset Sanato chụp ảnh cùng những chú voi chân dài và ngắm hoàng hôn lộng lẫy.",
-        activities: ["Đón sân bay", "Nghỉ ngơi bãi biển", "Sunset Sanato", "Chợ đêm Phú Quốc"],
-        meals: "Trưa, Tối",
-        hotel: "Seashells Hotel & Spa 5 sao"
-      },
-      {
-        dayNumber: 2,
-        title: "Tour Cano 4 Đảo - Công Viên San Hô - Cáp Treo Hòn Thơm",
-        description: "Trải nghiệm lướt cano cao tốc ra Hòn Mây Rút, Hòn Gầm Ghì, Hòn Móng Tay. Lặn ngắm rạn san hô tự nhiên, quay video flycam miễn phí. Trải nghiệm cáp treo 3 dây vượt biển.",
-        activities: ["Cano 4 đảo", "Lặn ngắm san hô", "Chụp ảnh flycam", "Cáp treo vượt biển Hòn Thơm"],
-        meals: "Sáng, Trưa, Tối",
-        hotel: "Seashells Hotel & Spa 5 sao"
-      },
-      {
-        dayNumber: 3,
-        title: "Grand World Phú Quốc - Show Sắc Màu Venice",
-        description: "Khám phá thành phố không ngủ Grand World với kiến trúc Ý lộng lẫy, đi thuyền Gondola trên dòng kênh Venice, chiêm ngưỡng công trình tre khổng lồ và show nhạc nước ánh sáng đẳng cấp.",
-        activities: ["Grand World Venice", "Công trình Tre", "Thuyền Gondola", "Show nhạc nước triệu đô"],
-        meals: "Sáng, Trưa, Tối",
-        hotel: "Seashells Hotel & Spa 5 sao"
-      },
-      {
-        dayNumber: 4,
-        title: "Vườn tiêu Suối Đá - Nhà thùng nước mắm - Tiễn sân bay",
-        description: "Thăm các làng nghề truyền thống Phú Quốc: nước mắm cá cơm danh tiếng, vườn tiêu thơm cay và rượu sim rừng. Xe tiễn khách ra sân bay Phú Quốc.",
-        activities: ["Làng nghề nước mắm", "Vườn tiêu Suối Đá", "Mua đặc sản ngọc trai", "Tiễn sân bay"],
-        meals: "Sáng",
-        hotel: "Kết thúc tour"
-      }
-    ]
+    overviewDescription: "Tận hưởng kỳ nghỉ biển đỉnh cao tại Phú Quốc: Tour cano lặn ngắm san hô tại 4 hòn đảo đẹp nhất vịnh Thái Lan, ngắm hoàng hôn rực rỡ tại Sunset Sanato và xem show thực cảnh Sắc Màu Venice."
+  },
+  {
+    id: "tour-5",
+    title: "Hà Giang Mùa Hoa Tam Giác Mạch - Mã Pí Lèng - Sông Nho Quế",
+    slug: "ha-giang-mua-hoa-tam-giac-mach-song-nho-que",
+    categoryId: "cat-2",
+    categoryName: "Khám Phá & Trekking",
+    departureCity: "Hà Nội",
+    destinationCity: "Hà Giang / Đồng Văn",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "BUS",
+    tourType: "TREKKING",
+    ratingAverage: 4.92,
+    reviewCount: 185,
+    isFeatured: true,
+    adultPrice: 3490000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Chinh phục tứ đại đỉnh đèo Mã Pí Lèng hùng vĩ, đi thuyền trên hẻm vực Tu Sản - sông Nho Quế xanh ngắt và chào cờ tại Cột cờ Lũng Cú cực Bắc Tổ quốc."
+  },
+  {
+    id: "tour-6",
+    title: "Ninh Bình Tràng An Bái Đính - Hang Múa - Tuyệt Tình Cốc",
+    slug: "ninh-binh-trang-an-bai-dinh-hang-mua",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "Hà Nội",
+    destinationCity: "Ninh Bình / Tràng An",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "CULTURAL",
+    ratingAverage: 4.88,
+    reviewCount: 156,
+    isFeatured: false,
+    adultPrice: 2390000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1570366583862-f91883984fde?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Ngồi thuyền nan xuôi dòng Ngô Đồng xuyên qua quần thể danh thắng Tràng An, chinh phục 500 bậc đá đỉnh Ngọa Long Hang Múa và chiêm bái cố đô Hoa Lư ngàn năm lịch sử."
+  },
+  {
+    id: "tour-7",
+    title: "Du Thuyền Vịnh Lan Hạ - Đảo Cát Bà - Làng Cổ Việt Hải",
+    slug: "du-thuyen-vinh-lan-ha-dao-cat-ba-viet-hai",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "Hà Nội",
+    destinationCity: "Hải Phòng / Vịnh Lan Hạ",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.91,
+    reviewCount: 112,
+    isFeatured: true,
+    adultPrice: 3590000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Hành trình nghỉ dưỡng yên bình trên Vịnh Lan Hạ hoang sơ, đạp xe xuyên rừng quốc gia Cát Bà tới làng cổ Việt Hải và tắm biển tại bãi Ba Trái Đào nước trong vắt."
+  },
+  {
+    id: "tour-8",
+    title: "Mộc Châu Mùa Hoa Mận Trắng - Đồi Chè Trái Tim - Cầu Kính Bạch Long",
+    slug: "moc-chau-mua-hoa-man-trang-cau-kinh-bach-long",
+    categoryId: "cat-2",
+    categoryName: "Khám Phá & Trekking",
+    departureCity: "Hà Nội",
+    destinationCity: "Sơn La / Mộc Châu",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "TREKKING",
+    ratingAverage: 4.85,
+    reviewCount: 94,
+    isFeatured: false,
+    adultPrice: 2150000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Tận hưởng bầu không khí thảo nguyên trong lành tại cao nguyên Mộc Châu, dạo bước giữa đồi chè xanh mướt, thác Dải Yếm và thử thách bước đi trên Cầu kính Bạch Long."
+  },
+  {
+    id: "tour-9",
+    title: "Thác Bản Giốc Cao Bằng - Động Ngườm Ngao - Hồ Ba Bể Bắc Kạn",
+    slug: "thac-ban-gioc-cao-bang-ho-ba-be-bac-kan",
+    categoryId: "cat-2",
+    categoryName: "Khám Phá & Trekking",
+    departureCity: "Hà Nội",
+    destinationCity: "Cao Bằng - Bắc Kạn",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "BUS",
+    tourType: "TREKKING",
+    ratingAverage: 4.89,
+    reviewCount: 128,
+    isFeatured: true,
+    adultPrice: 3290000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1432405972618-c60b0225b8f9?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Chiêm ngưỡng vẻ đẹp hùng vĩ của Thác Bản Giốc - thác nước biên giới đẹp nhất Đông Nam Á, suối Lê Nin Pác Bó trong xanh và du thuyền trên Hồ Ba Bể thơ mộng."
+  },
+  {
+    id: "tour-10",
+    title: "Săn Mây Tà Xùa - Sống Lưng Khủng Long - Đồi Chè Cổ Thụ Shan Tuyết",
+    slug: "san-may-ta-xua-song-lung-khung-long",
+    categoryId: "cat-2",
+    categoryName: "Khám Phá & Trekking",
+    departureCity: "Hà Nội",
+    destinationCity: "Sơn La / Tà Xùa",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "TREKKING",
+    ratingAverage: 4.87,
+    reviewCount: 87,
+    isFeatured: false,
+    adultPrice: 2290000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1454496522488-7a8e488e8606?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Đón bình minh trên biển mây bồng bềnh tại sống lưng khủng long Háng Đồng, check-in Mỏm Cá Heo, Cây Cô Đơn và thưởng thức trà cổ thụ Shan Tuyết ấm nồng."
+  },
+  {
+    id: "tour-11",
+    title: "Mù Cang Chải Mùa Lúa Chín - Đèo Khau Phạ - Tú Lệ Hương Cốm Mới",
+    slug: "mu-cang-chai-mua-lua-chin-deo-khau-pha",
+    categoryId: "cat-2",
+    categoryName: "Khám Phá & Trekking",
+    departureCity: "Hà Nội",
+    destinationCity: "Yên Bái / Mù Cang Chải",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "BUS",
+    tourType: "TREKKING",
+    ratingAverage: 4.93,
+    reviewCount: 119,
+    isFeatured: false,
+    adultPrice: 3190000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Ngắm nhìn kiệt tác ruộng bậc thang Mâm Xôi vàng óng mùa lúa chín, vượt đèo Khau Phạ hùng vĩ và tắm khoáng nóng Trạm Tấu thư giãn giữa núi rừng."
+  },
+  {
+    id: "tour-12",
+    title: "Khu Bảo Tồn Thiên Nhiên Pù Luông - Thác Hiêu - Guồng Nước Bản Đôn",
+    slug: "khu-bao-ton-pu-luong-thac-hieu-ban-don",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "Hà Nội",
+    destinationCity: "Thanh Hóa / Pù Luông",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.86,
+    reviewCount: 78,
+    isFeatured: false,
+    adultPrice: 2490000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Nghỉ dưỡng tại Ecolodge hồ bơi vô cực ôm trọn thung lũng lúa Pù Luông, chèo bè tre trên suối Chàm và thưởng thức vịt Cổ Lũng nướng thơm lừng."
+  },
+  {
+    id: "tour-13",
+    title: "Thung Lũng Mai Châu - Bản Lác - Đèo Đá Trắng Hòa Bình",
+    slug: "thung-lung-mai-chau-ban-lac-hoa-binh",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "Hà Nội",
+    destinationCity: "Hòa Bình / Mai Châu",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "CULTURAL",
+    ratingAverage: 4.82,
+    reviewCount: 65,
+    isFeatured: false,
+    adultPrice: 1990000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Đạp xe xuyên qua những cánh đồng lúa yên bình tại Bản Lác Mai Châu, giao lưu múa xòe Thái truyền thống và check-in đèo Đá Trắng tựa Bắc Âu."
+  },
+  {
+    id: "tour-14",
+    title: "Đảo Cô Tô Hoang Sơ - Bãi Đá Cầu Mỵ - Hải Đăng Cô Tô",
+    slug: "dao-co-to-bai-da-cau-my-quang-ninh",
+    categoryId: "cat-4",
+    categoryName: "Thiên Đường Biển Đảo",
+    departureCity: "Hà Nội",
+    destinationCity: "Quảng Ninh / Đảo Cô Tô",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.88,
+    reviewCount: 103,
+    isFeatured: false,
+    adultPrice: 3650000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Đón bình minh tuyệt đẹp tại bãi đá Cầu Mỵ kỳ vĩ, tắm biển Hồng Vàn sóng êm cát mịn và thưởng thức tiệc BBQ hải sản tươi ngon ngay trên bờ biển Cô Tô."
+  },
+  {
+    id: "tour-15",
+    title: "Tam Đảo Thành Phố Trong Sương - Thiền Viện Trúc Lâm Tây Thiên",
+    slug: "tam-dao-thanh-pho-trong-suong-tay-thien",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "Hà Nội",
+    destinationCity: "Vĩnh Phúc / Tam Đảo",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.81,
+    reviewCount: 72,
+    isFeatured: false,
+    adultPrice: 1890000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Kỳ nghỉ cuối tuần se lạnh tại thị trấn mờ sương Tam Đảo, check-in Nhà thờ Đá cổ kính, Quán Gió săn mây và chiêm bái đại bảo tháp Mandala Tây Thiên."
+  },
+  {
+    id: "tour-16",
+    title: "Yên Tử Đất Phật Linh Thiêng - Nghỉ Dưỡng Legacy MGallery 5 Sao",
+    slug: "yen-tu-dat-phat-legacy-mgallery-5-sao",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "Hà Nội",
+    destinationCity: "Quảng Ninh / Yên Tử",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "CULTURAL",
+    ratingAverage: 4.94,
+    reviewCount: 89,
+    isFeatured: false,
+    adultPrice: 4190000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1548013146-72479768bada?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Hành hương về non thiêng Yên Tử, đi cáp treo chiêm bái Chùa Đồng trên đỉnh núi mây phủ và trải nghiệm đêm thiền tịnh kiến trúc cung đình Trần tại Legacy Yên Tử."
+  },
+  {
+    id: "tour-17",
+    title: "Cố Đô Huế Trầm Mặc - Đại Nội Kinh Thành - Lăng Minh Mạng - Sông Hương",
+    slug: "co-do-hue-dai-noi-lang-minh-mang-song-huong",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "Hà Nội / TP.HCM",
+    destinationCity: "Thừa Thiên Huế",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "PLANE",
+    tourType: "CULTURAL",
+    ratingAverage: 4.91,
+    reviewCount: 147,
+    isFeatured: false,
+    adultPrice: 4890000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Tìm về vẻ đẹp vàng son của Kinh thành Huế, thăm Chùa Thiên Mụ, Lăng Khải Định, thưởng thức ẩm thực cung đình và nghe Ca Huế trên dòng sông Hương thơ mộng."
+  },
+  {
+    id: "tour-18",
+    title: "Liên Tuyến Di Sản Miền Trung: Đà Nẵng - Hội An - Huế - Động Phong Nha",
+    slug: "lien-tuyen-di-san-mien-trung-da-nang-hoi-an-hue-phong-nha",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "Hà Nội / TP.HCM",
+    destinationCity: "Đà Nẵng - Huế - Quảng Bình",
+    durationDays: 5,
+    durationNights: 4,
+    transportType: "PLANE",
+    tourType: "CULTURAL",
+    ratingAverage: 4.96,
+    reviewCount: 234,
+    isFeatured: true,
+    adultPrice: 7490000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1555400038-63f5ba517a47?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Cung đường kết nối 4 Di sản Thế giới UNESCO tại miền Trung: Phố cổ Hội An, Quần thể di tích Cố đô Huế, Nhã nhạc cung đình và kỳ quan đệ nhất động Phong Nha - Kẻ Bàng."
+  },
+  {
+    id: "tour-19",
+    title: "Quảng Bình Vương Quốc Hang Động - Động Thiên Đường - Suối Nước Moọc",
+    slug: "quang-binh-dong-thien-duong-suoi-nuoc-mooc",
+    categoryId: "cat-2",
+    categoryName: "Khám Phá & Trekking",
+    departureCity: "Hà Nội",
+    destinationCity: "Quảng Bình / Phong Nha",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "PLANE",
+    tourType: "TREKKING",
+    ratingAverage: 4.89,
+    reviewCount: 118,
+    isFeatured: false,
+    adultPrice: 4590000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Khám phá hoàng cung trong lòng đất Động Thiên Đường với hệ thống thạch nhũ tráng lệ, trượt zipline sông Chày - Hang Tối và tắm mát tại Suối Nước Moọc."
+  },
+  {
+    id: "tour-20",
+    title: "Quy Nhơn - Kỳ Co Eo Gió - Đồi Cát Phương Mai - Hòn Khô",
+    slug: "quy-nhon-ky-co-eo-gio-hon-kho",
+    categoryId: "cat-4",
+    categoryName: "Thiên Đường Biển Đảo",
+    departureCity: "Hà Nội / TP.HCM",
+    destinationCity: "Bình Định / Quy Nhơn",
+    durationDays: 4,
+    durationNights: 3,
+    transportType: "PLANE",
+    tourType: "RESORT",
+    ratingAverage: 4.93,
+    reviewCount: 192,
+    isFeatured: true,
+    adultPrice: 5990000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Chiêm ngưỡng thiên đường biển Kỳ Co nước xanh 2 màu tuyệt đẹp, dạo bước trên cung đường ven biển Eo Gió hùng vĩ và lặn ngắm san hô tại làng chài Nhơn Hải."
+  },
+  {
+    id: "tour-21",
+    title: "Phú Yên Hoa Vàng Cỏ Xanh - Gành Đá Đĩa - Mũi Điện Đón Bình Minh",
+    slug: "phu-yen-hoa-vang-co-xanh-ganh-da-dia",
+    categoryId: "cat-4",
+    categoryName: "Thiên Đường Biển Đảo",
+    departureCity: "TP.HCM / Hà Nội",
+    destinationCity: "Phú Yên / Tuy Hòa",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "PLANE",
+    tourType: "RESORT",
+    ratingAverage: 4.88,
+    reviewCount: 134,
+    isFeatured: false,
+    adultPrice: 4990000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1505144808419-1957a94ca61e?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Khám phá kiệt tác địa chất Gành Đá Đĩa độc nhất vô nhị, đón ánh bình minh đầu tiên trên đất liền tại Mũi Điện, thăm Tháp Nghinh Phong và Bãi Xép thơ mộng."
+  },
+  {
+    id: "tour-22",
+    title: "Nha Trang Biển Xanh - VinWonders Hòn Tre - Du Thuyền Hoàng Hôn 5 Sao",
+    slug: "nha-trang-vinwonders-du-thuyen-hoang-hon",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "TP.HCM / Hà Nội",
+    destinationCity: "Khánh Hòa / Nha Trang",
+    durationDays: 4,
+    durationNights: 3,
+    transportType: "PLANE",
+    tourType: "RESORT",
+    ratingAverage: 4.92,
+    reviewCount: 245,
+    isFeatured: true,
+    adultPrice: 6290000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Tận hưởng kỳ nghỉ sôi động tại vịnh biển Nha Trang: Vui chơi không giới hạn tại VinWonders, tắm bùn khoáng nóng I-Resort và dự tiệc cocktail ngắm hoàng hôn trên du thuyền."
+  },
+  {
+    id: "tour-23",
+    title: "Đảo Bình Ba Tôm Hùm - Vịnh Vĩnh Hy - Hang Rái Ninh Thuận",
+    slug: "dao-binh-ba-vinh-vinh-hy-hang-rai",
+    categoryId: "cat-4",
+    categoryName: "Thiên Đường Biển Đảo",
+    departureCity: "TP.HCM",
+    destinationCity: "Khánh Hòa - Ninh Thuận",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.86,
+    reviewCount: 108,
+    isFeatured: false,
+    adultPrice: 3390000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Chinh phục cung đường biển Vĩnh Hy đẹp nhất Việt Nam, check-in rạn san hô cổ Hang Rái, thăm vườn nho Ninh Thuận và thưởng thức tiệc tôm hùm Bình Ba tươi sống."
+  },
+  {
+    id: "tour-24",
+    title: "Đảo Lý Sơn Vương Quốc Tỏi - Đỉnh Thới Lới - Đảo Bé An Bình",
+    slug: "dao-ly-son-dinh-thoi-loi-dao-be-an-binh",
+    categoryId: "cat-4",
+    categoryName: "Thiên Đường Biển Đảo",
+    departureCity: "Hà Nội / TP.HCM",
+    destinationCity: "Quảng Ngãi / Đảo Lý Sơn",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "PLANE",
+    tourType: "CULTURAL",
+    ratingAverage: 4.87,
+    reviewCount: 92,
+    isFeatured: false,
+    adultPrice: 5190000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Khám phá hòn đảo núi lửa tiền tiêu Tổ quốc với Cổng Tò Vò, Chùa Hang, cột cờ đỉnh Thới Lới và làn nước xanh trong tựa Maldives tại Đảo Bé An Bình."
+  },
+  {
+    id: "tour-25",
+    title: "Cù Lao Chàm Hội An - Lặn Ngắm San Hô - Rừng Dừa Bảy Mẫu",
+    slug: "cu-lao-cham-hoi-an-rung-dua-bay-mau",
+    categoryId: "cat-4",
+    categoryName: "Thiên Đường Biển Đảo",
+    departureCity: "Đà Nẵng",
+    destinationCity: "Quảng Nam / Cù Lao Chàm",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.85,
+    reviewCount: 115,
+    isFeatured: false,
+    adultPrice: 2590000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Lướt cano ra khu dự trữ sinh quyển thế giới Cù Lao Chàm lặn ngắm san hô, trải nghiệm xoay thuyền thúng vui nhộn tại Rừng dừa Bảy Mẫu và nghỉ đêm tại Hội An."
+  },
+  {
+    id: "tour-26",
+    title: "Nghệ An Quê Bác Làng Sen - Biển Cửa Lò - Đảo Chè Thanh Chương",
+    slug: "nghe-an-que-bac-lang-sen-dao-che-thanh-chuong",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "Hà Nội",
+    destinationCity: "Nghệ An / Cửa Lò",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "BUS",
+    tourType: "CULTURAL",
+    ratingAverage: 4.83,
+    reviewCount: 81,
+    isFeatured: false,
+    adultPrice: 2990000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Hành trình về nguồn thăm Khu di tích Kim Liên Làng Sen quê Bác, đi thuyền ngắm những ốc đảo chè xanh biếc tại Thanh Chương và nghỉ dưỡng biển Cửa Lò."
+  },
+  {
+    id: "tour-27",
+    title: "Đà Lạt Thành Phố Ngàn Hoa - Săn Mây Cầu Đất - Đỉnh Langbiang",
+    slug: "da-lat-thanh-pho-ngan-hoa-san-may-cau-dat",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "TP.HCM / Hà Nội",
+    destinationCity: "Lâm Đồng / Đà Lạt",
+    durationDays: 4,
+    durationNights: 3,
+    transportType: "PLANE",
+    tourType: "RESORT",
+    ratingAverage: 4.94,
+    reviewCount: 276,
+    isFeatured: true,
+    adultPrice: 5490000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Đón bình minh săn mây tại đồi chè Cầu Đất, chinh phục đỉnh Langbiang bằng xe Jeep, thưởng thức đêm nhạc Acoustic giữa rừng thông và nghỉ dưỡng biệt thự Đà Lạt."
+  },
+  {
+    id: "tour-28",
+    title: "Măng Đen Đại Ngàn - Hồ Đăk Ke - Thác Pa Sỹ - Nhà Thờ Gỗ Kon Tum",
+    slug: "mang-den-dai-ngan-thac-pa-sy-kon-tum",
+    categoryId: "cat-2",
+    categoryName: "Khám Phá & Trekking",
+    departureCity: "TP.HCM / Đà Nẵng",
+    destinationCity: "Kon Tum / Măng Đen",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "PLANE",
+    tourType: "TREKKING",
+    ratingAverage: 4.91,
+    reviewCount: 124,
+    isFeatured: false,
+    adultPrice: 4390000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Trốn phố về miền đất lành Măng Đen se lạnh quanh năm, dạo dưới rừng thông cổ thụ Hồ Đăk Ke, thăm Thác Pa Sỹ, Cầu treo Kon Klor và thưởng thức gà nướng cơm lam."
+  },
+  {
+    id: "tour-29",
+    title: "Buôn Ma Thuột Thủ Phủ Cà Phê - Thác Dray Nur - Hồ Lắk Bản Đôn",
+    slug: "buon-ma-thuot-thac-dray-nur-ho-lak-ban-don",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "TP.HCM / Hà Nội",
+    destinationCity: "Đắk Lắk / Buôn Ma Thuột",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "PLANE",
+    tourType: "CULTURAL",
+    ratingAverage: 4.87,
+    reviewCount: 98,
+    isFeatured: false,
+    adultPrice: 4490000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1432405972618-c60b0225b8f9?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Khám phá Bảo tàng Thế giới Cà phê ấn tượng, chiêm ngưỡng ngọn thác Dray Nur hùng vĩ giữa đại ngàn Tây Nguyên, đi thuyền độc mộc Hồ Lắk và giao lưu cồng chiêng."
+  },
+  {
+    id: "tour-30",
+    title: "Trekking Tà Đùng Vịnh Hạ Long Tây Nguyên - Thác Liêng Nung",
+    slug: "trekking-ta-dung-vinh-ha-long-tay-nguyen",
+    categoryId: "cat-2",
+    categoryName: "Khám Phá & Trekking",
+    departureCity: "TP.HCM",
+    destinationCity: "Đắk Nông / Hồ Tà Đùng",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "TREKKING",
+    ratingAverage: 4.85,
+    reviewCount: 74,
+    isFeatured: false,
+    adultPrice: 2250000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Ngắm toàn cảnh hơn 40 ốc đảo lớn nhỏ nhấp nhô trên mặt hồ Tà Đùng từ trên cao, cắm trại glamping săn mây sáng sớm và khám phá Công viên địa chất Đắk Nông."
+  },
+  {
+    id: "tour-31",
+    title: "Liên Tuyến Biển & Hoa: Nha Trang - Đèo Khánh Lê - Đà Lạt Mộng Mơ",
+    slug: "lien-tuyen-bien-va-hoa-nha-trang-da-lat",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "Hà Nội / TP.HCM",
+    destinationCity: "Nha Trang - Đà Lạt",
+    durationDays: 5,
+    durationNights: 4,
+    transportType: "PLANE",
+    tourType: "RESORT",
+    ratingAverage: 4.93,
+    reviewCount: 168,
+    isFeatured: true,
+    adultPrice: 7190000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Sự kết hợp hoàn hảo giữa biển xanh cát trắng Nha Trang và cao nguyên ngàn hoa Đà Lạt trong cùng một hành trình 5 ngày 4 đêm nghỉ dưỡng 4-5 sao."
+  },
+  {
+    id: "tour-32",
+    title: "Côn Đảo Huyền Thoại & Biển Xanh - Vịnh Đầm Tre - Nghĩa Trang Hàng Dương",
+    slug: "con-dao-huyen-thoai-bien-xanh-vinh-dam-tre",
+    categoryId: "cat-4",
+    categoryName: "Thiên Đường Biển Đảo",
+    departureCity: "TP.HCM / Hà Nội",
+    destinationCity: "Bà Rịa - Vũng Tàu / Côn Đảo",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "PLANE",
+    tourType: "CULTURAL",
+    ratingAverage: 4.94,
+    reviewCount: 152,
+    isFeatured: false,
+    adultPrice: 6490000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Hành trình tâm linh và sinh thái biển đảo Côn Đảo: Viếng mộ Cô Sáu tại Nghĩa trang Hàng Dương, thăm hệ thống di tích lịch sử, tắm bãi Đầm Trầu và ngắm rùa biển."
+  },
+  {
+    id: "tour-33",
+    title: "Phan Thiết - Mũi Né - Đồi Cát Bay Bàu Trắng - Lâu Đài Rượu Vang",
+    slug: "phan-thiet-mui-ne-doi-cat-bay-bau-trang",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "TP.HCM",
+    destinationCity: "Bình Thuận / Mũi Né",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.88,
+    reviewCount: 141,
+    isFeatured: false,
+    adultPrice: 3290000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Lướt xe Jeep vượt tiểu sa mạc Bàu Trắng tuyệt đẹp, lội Suối Tiên, thưởng thức vang thượng hạng tại Lâu đài Rượu Vang Sealinks và nghỉ dưỡng resort sát biển Mũi Né."
+  },
+  {
+    id: "tour-34",
+    title: "Cần Thơ Tây Đô - Chợ Nổi Cái Răng - Làng Du Lịch Mỹ Khánh",
+    slug: "can-tho-cho-noi-cai-rang-my-khanh",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "TP.HCM / Hà Nội",
+    destinationCity: "Cần Thơ / Miền Tây",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "CULTURAL",
+    ratingAverage: 4.86,
+    reviewCount: 132,
+    isFeatured: false,
+    adultPrice: 2190000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Trải nghiệm văn hóa sông nước miền Tây trên ghe xuồng Chợ nổi Cái Răng lúc bình minh, thăm Nhà cổ Bình Thủy trăm năm, miệt vườn trái cây trĩu quả và nghe Đờn ca tài tử."
+  },
+  {
+    id: "tour-35",
+    title: "Châu Đốc An Giang - Rừng Tràm Trà Sư - Miếu Bà Chúa Xứ Núi Sam",
+    slug: "chau-doc-an-giang-rung-tram-tra-su",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "TP.HCM",
+    destinationCity: "An Giang / Châu Đốc",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "CULTURAL",
+    ratingAverage: 4.87,
+    reviewCount: 110,
+    isFeatured: false,
+    adultPrice: 2290000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Đi tắc ráng xuyên thảm bèo xanh mướt tại Rừng tràm Trà Sư mùa nước nổi, viếng Miếu Bà Chúa Xứ Núi Sam linh thiêng và check-in hàng thốt nốt Tịnh Biên."
+  },
+  {
+    id: "tour-36",
+    title: "Hành Trình Lục Tỉnh Miền Tây: Mỹ Tho - Bến Tre - Cần Thơ - Cà Mau Đất Mũi",
+    slug: "luc-tinh-mien-tay-can-tho-soc-trang-bac-lieu-ca-mau",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "Hà Nội / TP.HCM",
+    destinationCity: "Cần Thơ - Bạc Liêu - Cà Mau",
+    durationDays: 5,
+    durationNights: 4,
+    transportType: "PLANE",
+    tourType: "CULTURAL",
+    ratingAverage: 4.91,
+    reviewCount: 175,
+    isFeatured: false,
+    adultPrice: 6590000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Chạm mốc tọa độ GPS 0001 tại Đất Mũi Cà Mau cực Nam Tổ quốc, thăm Nhà Công tử Bạc Liêu, Cánh đồng điện gió, Chùa Dơi Sóc Trăng và Chợ nổi Cái Răng."
+  },
+  {
+    id: "tour-37",
+    title: "Quần Đảo Nam Du Hoang Sơ - Hòn Mấu - Bãi Cây Mến - Lặn Nhum Biển",
+    slug: "quan-dao-nam-du-hon-mau-bai-cay-men",
+    categoryId: "cat-4",
+    categoryName: "Thiên Đường Biển Đảo",
+    departureCity: "TP.HCM",
+    destinationCity: "Kiên Giang / Đảo Nam Du",
+    durationDays: 3,
+    durationNights: 2,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.84,
+    reviewCount: 86,
+    isFeatured: false,
+    adultPrice: 3190000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Lên tàu cao tốc rẽ sóng ra quần đảo Nam Du, đắm mình dưới hàng dừa xanh Bãi Cây Mến, Hòn Mấu, Hòn Hai Bờ Đập và thưởng thức cháo nhum hải sản tươi rói."
+  },
+  {
+    id: "tour-38",
+    title: "Tây Ninh Nóc Nhà Nam Bộ - Đỉnh Núi Bà Đen - Tòa Thánh Cao Đài",
+    slug: "tay-ninh-noc-nha-nam-bo-dinh-nui-ba-den",
+    categoryId: "cat-3",
+    categoryName: "Văn Hóa & Di Sản",
+    departureCity: "TP.HCM",
+    destinationCity: "Tây Ninh / Núi Bà Đen",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "CULTURAL",
+    ratingAverage: 4.88,
+    reviewCount: 121,
+    isFeatured: false,
+    adultPrice: 2090000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1548013146-72479768bada?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Trải nghiệm tuyến cáp treo hiện đại lên đỉnh Núi Bà Đen cao 986m săn mây, chiêm bái Tượng Phật Bà Tây Bổ Đà Sơn, Tòa Thánh Tây Ninh và thưởng thức bò tơ đặc sản."
+  },
+  {
+    id: "tour-39",
+    title: "Nghỉ Dưỡng Khoáng Nóng Bình Châu - Biển Hồ Tràm Luxury Resort 5 Sao",
+    slug: "nghi-duong-khoang-nong-binh-chau-bien-ho-tram",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "TP.HCM",
+    destinationCity: "Bà Rịa - Vũng Tàu / Hồ Tràm",
+    durationDays: 2,
+    durationNights: 1,
+    transportType: "BUS",
+    tourType: "RESORT",
+    ratingAverage: 4.92,
+    reviewCount: 138,
+    isFeatured: false,
+    adultPrice: 3150000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Tái tạo năng lượng cuối tuần tại suối khoáng nóng Onsen Bình Châu chuẩn Nhật Bản kết hợp nghỉ dưỡng biển cao cấp tại cung đường resort 5 sao Hồ Tràm."
+  },
+  {
+    id: "tour-40",
+    title: "Grand Tour Xuyên Việt Đẳng Cấp: Hà Nội - Hạ Long - Đà Nẵng - Hội An - Phú Quốc",
+    slug: "grand-tour-xuyen-viet-ha-noi-ha-long-da-nang-phu-quoc",
+    categoryId: "cat-1",
+    categoryName: "Du lịch Nghỉ Dưỡng",
+    departureCity: "Hà Nội / TP.HCM",
+    destinationCity: "Hạ Long - Đà Nẵng - Phú Quốc",
+    durationDays: 6,
+    durationNights: 5,
+    transportType: "PLANE",
+    tourType: "RESORT",
+    ratingAverage: 4.98,
+    reviewCount: 289,
+    isFeatured: true,
+    adultPrice: 11890000,
+    thumbnailUrl: "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1000&q=80",
+    overviewDescription: "Hành trình Xuyên Việt 6 ngày 5 đêm thượng hạng kết nối 3 thiên đường du lịch nổi tiếng nhất Việt Nam: Du thuyền Vịnh Hạ Long, Di sản Đà Nẵng - Hội An và Đảo Ngọc Phú Quốc."
   }
 ];
 
+function buildFullTour(bp, idx) {
+  const num = idx + 1;
+  const childPrice = Math.round((bp.adultPrice * 0.72) / 10000) * 10000;
+  const infantPrice = Math.round((bp.adultPrice * 0.15) / 10000) * 10000;
+
+  return {
+    id: bp.id,
+    title: bp.title,
+    slug: bp.slug,
+    categoryId: bp.categoryId,
+    categoryName: bp.categoryName,
+    departureCity: bp.departureCity,
+    destinationCity: bp.destinationCity,
+    durationDays: bp.durationDays,
+    durationNights: bp.durationNights,
+    transportType: bp.transportType,
+    tourType: bp.tourType,
+    ratingAverage: bp.ratingAverage,
+    reviewCount: bp.reviewCount,
+    isFeatured: bp.isFeatured,
+    thumbnailUrl: bp.thumbnailUrl,
+    albumImages: [
+      bp.thumbnailUrl,
+      "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1200&q=80",
+      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80"
+    ],
+    overviewDescription: bp.overviewDescription,
+    inclusions:
+      "Phương tiện di chuyển khứ hồi theo chương trình; Lưu trú khách sạn/resort hoặc du thuyền tiêu chuẩn 4-5 sao; Các bữa ăn đặc sản bản địa; Vé tham quan cửa đầu tiên; Hướng dẫn viên chuyên nghiệp và Bảo hiểm du lịch trọn gói.",
+    exclusions:
+      "Chi phí cá nhân, đồ uống gọi thêm ngoài thực đơn; Phụ thu phòng đơn (nếu có); Thuế VAT theo quy định.",
+    cancellationPolicy:
+      "Hủy trước 15 ngày hoàn 100%; Hủy 7 - 14 ngày hoàn 70%; Hủy 3 - 6 ngày hoàn 50%; Dưới 3 ngày không hoàn tiền.",
+    schedules: [
+      {
+        id: `sch-${num}01`,
+        departureDate: "2026-11-28",
+        returnDate: "2026-12-01",
+        adultPrice: bp.adultPrice,
+        childPrice,
+        infantPrice,
+        maxCapacity: 30,
+        minCapacity: 10,
+        bookedSlots: 14 + (num % 12),
+        status: "AVAILABLE"
+      },
+      {
+        id: `sch-${num}02`,
+        departureDate: "2026-12-12",
+        returnDate: "2026-12-15",
+        adultPrice: bp.adultPrice + 200000,
+        childPrice: childPrice + 150000,
+        infantPrice,
+        maxCapacity: 30,
+        minCapacity: 10,
+        bookedSlots: 8 + (num % 10),
+        status: "AVAILABLE"
+      }
+    ],
+    itineraries: Array.from({ length: bp.durationDays }, (_, dIdx) => ({
+      dayNumber: dIdx + 1,
+      title:
+        dIdx === 0
+          ? `Khởi hành từ ${bp.departureCity} - Khám phá ${bp.destinationCity}`
+          : dIdx === bp.durationDays - 1
+          ? `Trải nghiệm văn hóa & Mua sắm đặc sản ${bp.destinationCity} - Trở về`
+          : `Hành trình khám phá thắng cảnh & ẩm thực ${bp.destinationCity} (Ngày ${dIdx + 1})`,
+      description:
+        dIdx === 0
+          ? `Xe và Hướng dẫn viên Travel With Me đón đoàn khởi hành đi ${bp.destinationCity}. Nhận phòng nghỉ ngơi và bắt đầu hành trình tham quan các thắng cảnh biểu tượng.`
+          : `Tận hưởng trọn vẹn vẻ đẹp thiên nhiên và văn hóa đặc sắc tại ${bp.destinationCity}, thưởng thức ẩm thực địa phương và lưu giữ những bức hình kỷ niệm đáng nhớ.`,
+      activities: [
+        `Tham quan danh thắng ${bp.destinationCity}`,
+        "Thưởng thức đặc sản bản địa",
+        "Check-in góc ảnh đẹp",
+        "Nghỉ ngơi thư giãn"
+      ],
+      meals: dIdx === bp.durationDays - 1 ? "Sáng, Trưa" : "Sáng, Trưa, Tối",
+      hotel:
+        dIdx === bp.durationDays - 1
+          ? "Kết thúc hành trình"
+          : `Khách sạn / Resort 4-5 Sao tại ${bp.destinationCity}`
+    }))
+  };
+}
+
+export const mockTours = TOUR_BLUEPRINTS.map(buildFullTour);
+
 export const mockCoupons = [
   {
+    code: "WELCOME2026",
+    description: "Giảm ngay 10% cho mọi đơn đặt tour trực tuyến",
+    discountType: "PERCENTAGE",
+    discountValue: 10,
+    minOrder: 2000000,
+    maxDiscount: 1500000,
+    usageLimit: 500,
+    usedCount: 88,
+    startDate: "2026-09-01",
+    endDate: "2026-12-31",
+    isActive: true
+  },
+  {
     code: "TRAVEL2026",
-    description: "Giảm ngay 10% cho khách đặt tour mùa thu đông (Tối đa 1 triệu)",
+    description: "Giảm ngay 10% cho khách đặt tour mùa thu đông",
     discountType: "PERCENTAGE",
     discountValue: 10,
     minOrder: 3000000,
-    maxDiscount: 1000000
+    maxDiscount: 1000000,
+    usageLimit: 500,
+    usedCount: 88,
+    startDate: "2026-09-01",
+    endDate: "2026-12-31",
+    isActive: true
   },
   {
     code: "WELCOME500K",
@@ -382,11 +918,16 @@ export const mockCoupons = [
     discountType: "FIXED_AMOUNT",
     discountValue: 500000,
     minOrder: 5000000,
-    maxDiscount: 500000
+    maxDiscount: 500000,
+    usageLimit: 200,
+    usedCount: 45,
+    startDate: "2026-10-01",
+    endDate: "2026-12-31",
+    isActive: true
   }
 ];
 
-export const initialBookings = [
+export const mockUserBookings = [
   {
     id: "bk-1001",
     bookingCode: "TWM-20261015-8821",
@@ -430,5 +971,30 @@ export const initialBookings = [
     contactPhone: "0912345678",
     createdAt: "2026-09-02T14:15:00Z",
     qrCodeToken: "QR-TWM-20260902-1205-SECURE"
+  }
+];
+
+export const initialBookings = mockUserBookings;
+
+export const mockReviews = [
+  {
+    id: "rev-1",
+    tourId: "tour-1",
+    authorName: "Trần Minh Anh",
+    authorAvatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80",
+    rating: 5,
+    date: "12/10/2026",
+    comment: "Chuyến đi Hạ Long tuyệt vời hơn cả mong đợi! Du thuyền rất sang xịn, phòng tắm kính nhìn thẳng ra vịnh. Đồ ăn hải sản tươi rói, nhân viên phục vụ tận tình chu đáo.",
+    photos: ["https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=600&q=80"]
+  },
+  {
+    id: "rev-2",
+    tourId: "tour-1",
+    authorName: "Lê Hoàng Long",
+    authorAvatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80",
+    rating: 5,
+    date: "05/10/2026",
+    comment: "Chèo kayak vào Hang Luồn siêu thích. Sunset party có nhạc acoustic và cocktail ngon. Nhất định sẽ quay lại cùng đại gia đình vào kỳ nghỉ tới!",
+    photos: []
   }
 ];

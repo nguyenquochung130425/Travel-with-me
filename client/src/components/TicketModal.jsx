@@ -1,143 +1,772 @@
-import React from 'react';
-import { X, CheckCircle, Printer, Download, MapPin, Calendar, Users, ShieldCheck, QrCode } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  X,
+  CheckCircle,
+  Printer,
+  Calendar,
+  Users,
+  ShieldCheck,
+  QrCode,
+  Clock,
+  AlertTriangle,
+  RefreshCw,
+  Copy,
+  Check,
+  Zap,
+  Lock
+} from 'lucide-react';
 
-export function TicketModal({ booking, onClose, onOpenMyTrips }) {
-  const handlePrint = () => {
-    window.print();
+export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated }) {
+  const [currentBooking, setCurrentBooking] = useState(booking);
+  const [transactions, setTransactions] = useState([]);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [webhookLoading, setWebhookLoading] = useState(false);
+  const [feedbackBanner, setFeedbackBanner] = useState(null); // { type: 'success' | 'error' | 'warning', text: string }
+  const [lastTxId, setLastTxId] = useState(`MBVCB-${Date.now().toString().slice(-6)}`);
+  const [copiedField, setCopiedField] = useState('');
+
+  useEffect(() => {
+    setCurrentBooking(booking);
+  }, [booking]);
+
+  const token = localStorage.getItem('twm_token') || '';
+
+  const fetchPaymentStatus = useCallback(
+    async (showSpinner = false) => {
+      if (!currentBooking?.bookingCode) return;
+      if (showSpinner) setCheckingStatus(true);
+      try {
+        const res = await fetch(
+          `/api/payments/qr/${encodeURIComponent(currentBooking.bookingCode)}`,
+          {
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+          }
+        );
+        const json = await res.json();
+        if (res.ok && json.success && json.data) {
+          if (json.data.booking) {
+            setCurrentBooking(json.data.booking);
+            if (onBookingUpdated) onBookingUpdated(json.data.booking);
+          }
+          if (Array.isArray(json.data.transactions)) {
+            setTransactions(json.data.transactions);
+          }
+        }
+      } catch (err) {
+        if (showSpinner) {
+          setFeedbackBanner({
+            type: 'error',
+            text: 'Mất kết nối tạm thời với máy chủ thanh toán. Hệ thống vẫn giữ đơn ở trạng thái Chờ thanh toán, vui lòng thử lại!'
+          });
+        }
+      } finally {
+        if (showSpinner) setCheckingStatus(false);
+      }
+    },
+    [currentBooking?.bookingCode, token, onBookingUpdated]
+  );
+
+  // Tự động kiểm tra trạng thái thanh toán từ SQL Server mỗi 4 giây khi đang chờ thanh toán
+  useEffect(() => {
+    fetchPaymentStatus(false);
+    if (currentBooking?.paymentStatus === 'PAID' && currentBooking?.qrCodeToken) {
+      return;
+    }
+    const timer = setInterval(() => {
+      fetchPaymentStatus(false);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [currentBooking?.paymentStatus, currentBooking?.qrCodeToken, fetchPaymentStatus]);
+
+  const handleCopy = (label, text) => {
+    try {
+      navigator.clipboard.writeText(String(text));
+      setCopiedField(label);
+      setTimeout(() => setCopiedField(''), 2000);
+    } catch {}
   };
+
+  // Kích hoạt Webhook Ngân hàng thực tế để kiểm thử 4 kịch bản trong mục 2.1
+  const handleSimulateBankWebhook = async (scenario) => {
+    if (!currentBooking) return;
+    setWebhookLoading(true);
+    setFeedbackBanner(null);
+
+    const expectedAmt = Number(currentBooking.finalAmount) || 0;
+    let payload = {
+      gatewayTransactionId: `MBVCB-${Date.now().toString().slice(-6)}`,
+      bookingCode: currentBooking.bookingCode,
+      transferContent: `TWMPAY ${currentBooking.bookingCode}`,
+      transferAmount: expectedAmt,
+      bankCode: 'MB',
+      accountNumber: '0912345678',
+      eventType: 'TRANSFER_SUCCESS'
+    };
+
+    if (scenario === 'EXACT') {
+      setLastTxId(payload.gatewayTransactionId);
+    } else if (scenario === 'WRONG_AMOUNT') {
+      payload.transferAmount = Math.max(100000, expectedAmt - 500000);
+    } else if (scenario === 'DUPLICATE') {
+      payload.gatewayTransactionId = lastTxId;
+    } else if (scenario === 'EXPIRED') {
+      payload.eventType = 'EXPIRED';
+      payload.transferAmount = 0;
+    }
+
+    try {
+      const res = await fetch('/api/payments/webhook/vietqr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+
+      if (json.isDuplicate) {
+        setFeedbackBanner({
+          type: 'warning',
+          text: `🔁 [Chống giao dịch trùng - Idempotency]: ${json.message}`
+        });
+      } else if (res.ok && json.success) {
+        setFeedbackBanner({
+          type: 'success',
+          text: `✅ ${json.message}`
+        });
+        if (json.data) {
+          setCurrentBooking(json.data);
+          if (onBookingUpdated) onBookingUpdated(json.data);
+        }
+      } else {
+        setFeedbackBanner({
+          type: 'error',
+          text: `⚠️ ${json.message || 'Giao dịch chưa hợp lệ, hệ thống từ chối cấp vé QR!'}`
+        });
+        if (json.data) {
+          setCurrentBooking(json.data);
+          if (onBookingUpdated) onBookingUpdated(json.data);
+        }
+      }
+      await fetchPaymentStatus(false);
+    } catch (err) {
+      setFeedbackBanner({
+        type: 'error',
+        text: '❌ Lỗi mất kết nối mạng khi gửi Callback Webhook! Đơn hàng chưa được cấp vé QR.'
+      });
+    } finally {
+      setWebhookLoading(false);
+    }
+  };
+
+  const isPaymentVerified =
+    currentBooking?.paymentStatus === 'PAID' &&
+    ['PAID', 'CONFIRMED', 'COMPLETED', 'IN_TOUR'].includes(currentBooking?.status) &&
+    Boolean(currentBooking?.qrCodeToken);
+
+  const transferMemo = `TWMPAY ${currentBooking?.bookingCode}`;
+  const expectedAmount = Number(currentBooking?.finalAmount) || 0;
+  const vietqrImageUrl =
+    currentBooking?.vietqrPayment?.qrImageUrl ||
+    `https://img.vietqr.io/image/970422-0912345678-compact2.png?amount=${expectedAmount}&addInfo=${encodeURIComponent(
+      transferMemo
+    )}&accountName=${encodeURIComponent('CONG TY DU LICH TRAVEL WITH ME')}`;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-dialog ticket-modal-dialog" onClick={(e) => e.stopPropagation()}>
-        {/* Header Success Bar */}
+      <div
+        className="modal-dialog ticket-modal-dialog"
+        style={{ maxWidth: '760px' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* HEADER BAR */}
         <div className="ticket-modal-header">
           <div className="success-banner">
-            <CheckCircle size={28} className="text-emerald animate-bounce" />
-            <div>
-              <h3 className="success-title">Đặt Tour Thành Công!</h3>
-              <p className="success-sub">Hệ thống đã gửi email xác nhận và vé điện tử đến {booking.contactEmail}</p>
-            </div>
+            {isPaymentVerified ? (
+              <>
+                <CheckCircle size={28} className="text-emerald" />
+                <div>
+                  <h3 className="success-title">Đã Xác Nhận Thanh Toán & Phát Hành Vé QR!</h3>
+                  <p className="success-sub">
+                    Giao dịch VietQR đã được đối soát hợp lệ trên SQL Server • Mã đơn:{' '}
+                    <strong>{currentBooking.bookingCode}</strong>
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <Clock size={28} className="text-amber" />
+                <div>
+                  <h3 className="success-title">
+                    Cổng Thanh Toán & Đối Soát Giao Dịch VietQR
+                  </h3>
+                  <p className="success-sub">
+                    Vé điện tử QR chỉ được cấp sau khi hệ thống nhận Webhook xác nhận thanh toán đủ số tiền
+                  </p>
+                </div>
+              </>
+            )}
           </div>
           <button className="btn-close-modal" onClick={onClose}>
             <X size={20} />
           </button>
         </div>
 
-        {/* E-Ticket Boarding Pass Body */}
+        {/* FEEDBACK ALERT BANNER */}
+        {feedbackBanner && (
+          <div
+            style={{
+              margin: '14px 24px 0',
+              padding: '12px 16px',
+              borderRadius: '12px',
+              fontSize: '0.86rem',
+              fontWeight: 600,
+              lineHeight: 1.5,
+              background:
+                feedbackBanner.type === 'success'
+                  ? '#ecfdf5'
+                  : feedbackBanner.type === 'warning'
+                  ? '#fffbeb'
+                  : '#fef2f2',
+              border: `1px solid ${
+                feedbackBanner.type === 'success'
+                  ? '#6ee7b7'
+                  : feedbackBanner.type === 'warning'
+                  ? '#fcd34d'
+                  : '#fecaca'
+              }`,
+              color:
+                feedbackBanner.type === 'success'
+                  ? '#065f46'
+                  : feedbackBanner.type === 'warning'
+                  ? '#92400e'
+                  : '#991b1b'
+            }}
+          >
+            {feedbackBanner.text}
+          </div>
+        )}
+
+        {/* BODY: 2 TRẠNG THÁI (CHỜ ĐỐI SOÁT VIETQR vs ĐÃ CẤP VÉ E-TICKET QR) */}
         <div className="ticket-content-body printable-area">
-          <div className="boarding-pass-card">
-            {/* Top Pass Header */}
-            <div className="pass-top">
-              <div className="pass-brand">
-                <span className="brand-logo-text">TRAVEL WITH ME</span>
-                <span className="pass-type-badge">VÉ ĐIỆN TỬ DU LỊCH (E-TICKET)</span>
-              </div>
-              <div className="pass-code-box">
-                <span className="code-label">MÃ ĐƠN ĐẶT</span>
-                <strong className="code-value">{booking.bookingCode}</strong>
-              </div>
-            </div>
-
-            {/* Middle Pass Content */}
-            <div className="pass-middle">
-              <h3 className="pass-tour-title">{booking.tourTitle}</h3>
-
-              <div className="pass-info-grid">
-                <div className="info-cell">
-                  <span className="cell-label">NGÀY KHỞI HÀNH</span>
-                  <strong className="cell-value text-primary-700">
-                    <Calendar size={14} className="inline mr-1" />
-                    {booking.departureDate}
-                  </strong>
+          {!isPaymentVerified ? (
+            /* ================================================================== */
+            /* TRẠNG THÁI A: ĐANG CHỜ THANH TOÁN / SAI SỐ TIỀN / QUÁ HẠN          */
+            /* ================================================================== */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              {/* 1. Khung quét mã VietQR & Thông tin chuyển khoản chuẩn */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '230px 1fr',
+                  gap: '20px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '18px',
+                  padding: '20px'
+                }}
+              >
+                <div
+                  style={{
+                    background: '#ffffff',
+                    padding: '12px',
+                    borderRadius: '14px',
+                    border: '2px solid #2563eb',
+                    textAlign: 'center'
+                  }}
+                >
+                  <img
+                    src={vietqrImageUrl}
+                    alt="VietQR Payment"
+                    style={{ width: '100%', height: 'auto', borderRadius: '8px' }}
+                    onError={(e) => {
+                      e.target.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                        `${transferMemo}|${expectedAmount}`
+                      )}`;
+                    }}
+                  />
+                  <span
+                    style={{
+                      display: 'block',
+                      marginTop: '6px',
+                      fontSize: '0.73rem',
+                      fontWeight: 700,
+                      color: '#2563eb'
+                    }}
+                  >
+                    Quét bằng App Ngân hàng 24/7
+                  </span>
                 </div>
 
-                <div className="info-cell">
-                  <span className="cell-label">NGÀY KẾT THÚC</span>
-                  <strong className="cell-value">
-                    <Calendar size={14} className="inline mr-1" />
-                    {booking.returnDate}
-                  </strong>
-                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px'
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                        color: '#64748b'
+                      }}
+                    >
+                      Trạng thái đơn & đối soát:
+                    </span>
+                    <span
+                      style={{
+                        padding: '4px 12px',
+                        borderRadius: '999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        background:
+                          currentBooking.paymentStatus === 'AMOUNT_MISMATCH'
+                            ? '#fee2e2'
+                            : currentBooking.status === 'EXPIRED'
+                            ? '#f1f5f9'
+                            : '#fef3c7',
+                        color:
+                          currentBooking.paymentStatus === 'AMOUNT_MISMATCH'
+                            ? '#b91c1c'
+                            : currentBooking.status === 'EXPIRED'
+                            ? '#475569'
+                            : '#b45309'
+                      }}
+                    >
+                      {currentBooking.paymentStatus === 'AMOUNT_MISMATCH'
+                        ? '⚠️ SAI SỐ TIỀN - TỪ CHỐI CẤP VÉ QR'
+                        : currentBooking.status === 'EXPIRED'
+                        ? '⏰ QUÁ HẠN THANH TOÁN'
+                        : '⏳ ĐANG CHỜ XÁC NHẬN THANH TOÁN'}
+                    </span>
+                  </div>
 
-                <div className="info-cell">
-                  <span className="cell-label">TRƯỞNG ĐOÀN</span>
-                  <strong className="cell-value">{booking.contactName}</strong>
-                </div>
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '12px',
+                      padding: '12px 14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                      fontSize: '0.85rem'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#64748b' }}>Ngân hàng thụ hưởng:</span>
+                      <strong>MBBank (Ngân hàng Quân Đội)</strong>
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center'
+                      }}
+                    >
+                      <span style={{ color: '#64748b' }}>Số tài khoản:</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <strong>0912345678</strong>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('acc', '0912345678')}
+                          style={{
+                            border: 'none',
+                            background: '#eff6ff',
+                            color: '#2563eb',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {copiedField === 'acc' ? 'Đã chép' : 'Chép'}
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#64748b' }}>Chủ tài khoản:</span>
+                      <strong>CONG TY DU LICH TRAVEL WITH ME</strong>
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center'
+                      }}
+                    >
+                      <span style={{ color: '#64748b' }}>Số tiền cần thanh toán:</span>
+                      <strong style={{ color: '#059669', fontSize: '1.05rem' }}>
+                        {expectedAmount.toLocaleString('vi-VN')} đ
+                      </strong>
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingTop: '6px',
+                        borderTop: '1px dashed #e2e8f0'
+                      }}
+                    >
+                      <span style={{ color: '#64748b' }}>Nội dung chuyển khoản:</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <code
+                          style={{
+                            background: '#fef3c7',
+                            color: '#92400e',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            fontWeight: 800
+                          }}
+                        >
+                          {transferMemo}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('memo', transferMemo)}
+                          style={{
+                            border: 'none',
+                            background: '#eff6ff',
+                            color: '#2563eb',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {copiedField === 'memo' ? 'Đã chép' : 'Chép'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
 
-                <div className="info-cell">
-                  <span className="cell-label">SỐ ĐIỆN THOẠI</span>
-                  <strong className="cell-value">{booking.contactPhone}</strong>
-                </div>
-
-                <div className="info-cell">
-                  <span className="cell-label">SỐ LƯỢNG HÀNH KHÁCH</span>
-                  <strong className="cell-value">
-                    <Users size={14} className="inline mr-1" />
-                    {booking.totalPassengers} Khách ({booking.numAdults} Lớn{booking.numChildren > 0 ? `, ${booking.numChildren} Trẻ` : ''})
-                  </strong>
-                </div>
-
-                <div className="info-cell">
-                  <span className="cell-label">TỔNG TIỀN ĐÃ THANH TOÁN</span>
-                  <strong className="cell-value text-emerald font-bold">
-                    {booking.finalAmount.toLocaleString('vi-VN')} đ
-                  </strong>
-                </div>
-              </div>
-
-              {/* Passenger manifest list */}
-              {booking.passengers && booking.passengers.length > 0 && (
-                <div className="passenger-manifest-box">
-                  <span className="manifest-title">Danh sách hành khách tham gia chuyến đi:</span>
-                  <div className="manifest-tags">
-                    {booking.passengers.map((p, idx) => (
-                      <span key={idx} className="manifest-tag">
-                        {idx + 1}. {p.fullName || 'Hành khách'} ({p.passengerType === 'ADULT' ? 'Người lớn' : 'Trẻ em'})
-                      </span>
-                    ))}
+                  {/* Khóa bảo mật vé QR khi chưa thanh toán */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      background: '#fff1f2',
+                      border: '1px solid #fecdd3',
+                      borderRadius: '10px',
+                      padding: '9px 12px',
+                      color: '#be123c',
+                      fontSize: '0.8rem',
+                      fontWeight: 600
+                    }}
+                  >
+                    <Lock size={16} />
+                    <span>
+                      Vé điện tử QR hiện đang khóa. Hệ thống không cấp vé dựa trên thao tác bấm tay của người dùng mà chỉ mở khóa sau khi Webhook Ngân hàng xác nhận giao dịch hợp lệ.
+                    </span>
                   </div>
                 </div>
-              )}
-            </div>
-
-            {/* Pass Perforated Line */}
-            <div className="pass-perforation">
-              <div className="circle-notch left"></div>
-              <div className="dash-line"></div>
-              <div className="circle-notch right"></div>
-            </div>
-
-            {/* Bottom Pass: QR Check-in */}
-            <div className="pass-bottom">
-              <div className="qr-container">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${booking.qrCodeToken}`}
-                  alt="QR Ticket Code"
-                  className="ticket-qr-img"
-                />
-                <span className="qr-hint">Mã QR Check-in khởi hành</span>
               </div>
 
-              <div className="ticket-security-notice">
-                <div className="notice-badge">
-                  <ShieldCheck size={16} className="text-emerald" />
-                  <span>Vé điện tử có hiệu lực chính thức</span>
+              {/* 2. Bảng Giả lập Callback / Webhook Ngân hàng (Phục vụ kiểm thử mục 2.1) */}
+              <div
+                style={{
+                  background: '#0f172a',
+                  color: '#f8fafc',
+                  borderRadius: '16px',
+                  padding: '16px 18px'
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: '10px',
+                    flexWrap: 'wrap',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Zap size={17} color="#38bdf8" />
+                    <strong style={{ fontSize: '0.88rem' }}>
+                      Cổng Mô Phỏng Callback / Webhook Ngân Hàng (Kiểm thử Thực tế 2.1)
+                    </strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fetchPaymentStatus(true)}
+                    disabled={checkingStatus}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      background: 'rgba(255,255,255,0.1)',
+                      color: '#e2e8f0',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      borderRadius: '8px',
+                      padding: '4px 10px',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <RefreshCw size={13} />
+                    <span>{checkingStatus ? 'Đang đối soát...' : 'Kiểm tra trạng thái SQL'}</span>
+                  </button>
                 </div>
-                <p>
-                  Quý khách vui lòng xuất trình mã QR này cho Hướng dẫn viên tại điểm tập trung vào ngày khởi hành.
-                  Có mặt trước giờ khởi hành tối thiểu 30 phút.
+
+                <p style={{ fontSize: '0.78rem', color: '#94a3b8', margin: '0 0 12px' }}>
+                  Chọn kịch bản gửi gói tin Webhook tới <code>POST /api/payments/webhook/vietqr</code> để kiểm tra quy trình đối chiếu số tiền, chống giao dịch trùng và cấp vé QR:
                 </p>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, 1fr)',
+                    gap: '10px'
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={webhookLoading}
+                    onClick={() => handleSimulateBankWebhook('EXACT')}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #10b981',
+                      background: 'rgba(16, 185, 129, 0.16)',
+                      color: '#6ee7b7',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    ✅ 1. Webhook Thanh toán ĐÚNG số tiền ({expectedAmount.toLocaleString('vi-VN')} đ) → Cấp vé QR
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={webhookLoading}
+                    onClick={() => handleSimulateBankWebhook('WRONG_AMOUNT')}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #f59e0b',
+                      background: 'rgba(245, 158, 11, 0.15)',
+                      color: '#fcd34d',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    ⚠️ 2. Webhook Thanh toán SAI số tiền (Thiếu 500.000 đ) → Từ chối cấp vé
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={webhookLoading}
+                    onClick={() => handleSimulateBankWebhook('DUPLICATE')}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #38bdf8',
+                      background: 'rgba(56, 189, 248, 0.14)',
+                      color: '#7dd3fc',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    🔁 3. Webhook Giao dịch TRÙNG mã (#{lastTxId}) → Chặn xử lý lặp
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={webhookLoading}
+                    onClick={() => handleSimulateBankWebhook('EXPIRED')}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #f43f5e',
+                      background: 'rgba(244, 63, 94, 0.15)',
+                      color: '#fda4af',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    ⏰ 4. Webhook Đơn QUÁ HẠN / Thất bại → Hủy giữ chỗ
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            /* ================================================================== */
+            /* TRẠNG THÁI B: ĐÃ XÁC NHẬN THANH TOÁN -> HIỂN THỊ VÉ ĐIỆN TỬ QR     */
+            /* ================================================================== */
+            <div className="boarding-pass-card">
+              <div className="pass-top">
+                <div className="pass-brand">
+                  <span className="brand-logo-text">TRAVEL WITH ME</span>
+                  <span className="pass-type-badge">
+                    VÉ ĐIỆN TỬ DU LỊCH ĐÃ ĐỐI SOÁT VIETQR (E-TICKET)
+                  </span>
+                </div>
+                <div className="pass-code-box">
+                  <span className="code-label">MÃ ĐƠN ĐẶT</span>
+                  <strong className="code-value">{currentBooking.bookingCode}</strong>
+                </div>
+              </div>
+
+              <div className="pass-middle">
+                <h3 className="pass-tour-title">{currentBooking.tourTitle}</h3>
+
+                <div className="pass-info-grid">
+                  <div className="info-cell">
+                    <span className="cell-label">NGÀY KHỞI HÀNH</span>
+                    <strong className="cell-value text-primary-700">
+                      <Calendar size={14} className="inline mr-1" />
+                      {currentBooking.departureDate}
+                    </strong>
+                  </div>
+
+                  <div className="info-cell">
+                    <span className="cell-label">NGÀY KẾT THÚC</span>
+                    <strong className="cell-value">
+                      <Calendar size={14} className="inline mr-1" />
+                      {currentBooking.returnDate}
+                    </strong>
+                  </div>
+
+                  <div className="info-cell">
+                    <span className="cell-label">TRƯỞNG ĐOÀN</span>
+                    <strong className="cell-value">{currentBooking.contactName}</strong>
+                  </div>
+
+                  <div className="info-cell">
+                    <span className="cell-label">SỐ ĐIỆN THOẠI</span>
+                    <strong className="cell-value">{currentBooking.contactPhone}</strong>
+                  </div>
+
+                  <div className="info-cell">
+                    <span className="cell-label">SỐ LƯỢNG HÀNH KHÁCH</span>
+                    <strong className="cell-value">
+                      <Users size={14} className="inline mr-1" />
+                      {currentBooking.totalPassengers} Khách ({currentBooking.numAdults} Lớn
+                      {currentBooking.numChildren > 0 ? `, ${currentBooking.numChildren} Trẻ` : ''})
+                    </strong>
+                  </div>
+
+                  <div className="info-cell">
+                    <span className="cell-label">ĐÃ ĐỐI SOÁT THANH TOÁN</span>
+                    <strong className="cell-value text-emerald font-bold">
+                      {expectedAmount.toLocaleString('vi-VN')} đ (PAID)
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pass-perforation">
+                <div className="circle-notch left"></div>
+                <div className="dash-line"></div>
+                <div className="circle-notch right"></div>
+              </div>
+
+              <div className="pass-bottom">
+                <div className="qr-container">
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(
+                      currentBooking.qrCodeToken
+                    )}`}
+                    alt="QR Ticket Code"
+                    className="ticket-qr-img"
+                  />
+                  <span className="qr-hint">{currentBooking.qrCodeToken}</span>
+                </div>
+
+                <div className="ticket-security-notice">
+                  <div className="notice-badge">
+                    <ShieldCheck size={16} className="text-emerald" />
+                    <span>Vé điện tử có hiệu lực chính thức (Đã xác thực Webhook)</span>
+                  </div>
+                  <p>
+                    Quý khách vui lòng xuất trình mã QR này cho Hướng dẫn viên tại điểm tập trung
+                    vào ngày khởi hành. Có thể nhấn nút bên dưới để kiểm thử chống giao dịch trùng lặp (Idempotency).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleSimulateBankWebhook('DUPLICATE')}
+                    style={{
+                      marginTop: '8px',
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #0284c7',
+                      background: '#f0f9ff',
+                      color: '#0369a1',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🔁 Thử gửi lại Webhook giao dịch trùng (#{lastTxId})
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Lịch sử giao dịch đối soát từ bảng dbo.payment_transactions */}
+          {transactions.length > 0 && (
+            <div
+              style={{
+                marginTop: '14px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '12px 14px'
+              }}
+            >
+              <strong style={{ fontSize: '0.78rem', color: '#334155', display: 'block', marginBottom: '6px' }}>
+                Nhật ký đối soát giao dịch SQL Server (dbo.payment_transactions):
+              </strong>
+              {transactions.slice(0, 3).map((tx, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    fontSize: '0.75rem',
+                    color: '#475569',
+                    padding: '4px 0',
+                    borderTop: idx > 0 ? '1px solid #e2e8f0' : 'none',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: '8px'
+                  }}
+                >
+                  <span>
+                    <strong>#{tx.gateway_tx_id}</strong> • {tx.tx_status}
+                  </span>
+                  <span>
+                    Thực nhận: <strong>{Number(tx.paid_amount || 0).toLocaleString('vi-VN')} đ</strong>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Modal Footer Controls */}
+        {/* FOOTER */}
         <div className="ticket-modal-footer">
-          <button className="btn btn-outline" onClick={handlePrint}>
-            <Printer size={16} />
-            <span>In / Lưu file PDF</span>
-          </button>
+          {isPaymentVerified && (
+            <button className="btn btn-outline" onClick={() => window.print()}>
+              <Printer size={16} />
+              <span>In / Lưu Vé PDF</span>
+            </button>
+          )}
           <button
             className="btn btn-primary"
             onClick={() => {

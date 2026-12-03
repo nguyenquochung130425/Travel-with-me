@@ -6,6 +6,8 @@
     "dev:client": "npm --prefix client run dev",
     "dev:server": "npm --prefix server run dev",
     "build:client": "npm --prefix client run build",
+    "setup:all": "npm --prefix server run setup:all",
+    "test:week7": "npm --prefix server run test:week7",
     "start": "npm --prefix server run start"
   },
   "keywords": [

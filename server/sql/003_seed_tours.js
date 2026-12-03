@@ -3,7 +3,8 @@ import { mockTours } from '../src/mockData.js';
 
 async function seedTours() {
   const pool = await getDbPool();
-  console.log('[Seed Tours] Bắt đầu đồng bộ 4 tour mẫu vào SQL Server...');
+  console.log(`[Seed Tours] Bắt đầu đồng bộ ${mockTours.length} tour vào SQL Server...`);
+  await pool.request().query('UPDATE dbo.tours SET is_active = 0;');
 
   for (const tour of mockTours) {
     const transaction = new sql.Transaction(pool);
@@ -75,7 +76,7 @@ async function seedTours() {
                 overview_description = @overviewDescription, inclusions = @inclusions,
                 exclusions = @exclusions, cancellation_policy = @cancellationPolicy,
                 thumbnail_url = @thumbnailUrl, tour_type = @tourType, is_featured = @isFeatured,
-                updated_at = GETDATE()
+                is_active = 1, updated_at = GETDATE()
             WHERE tour_id = @tourId;
           `);
       } else {

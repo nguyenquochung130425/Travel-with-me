@@ -68,6 +68,10 @@ export function ProfileAdminScreen({
     cachedKeysCount: 6
   });
   const [replyDrafts, setReplyDrafts] = useState({});
+  const [qrInput, setQrInput] = useState('');
+  const [checkinStatus, setCheckinStatus] = useState(null);
+  const [mismatchList, setMismatchList] = useState([]);
+  const [customToursList, setCustomToursList] = useState([]);
 
   // Login / Register state khi đã đăng xuất
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
@@ -76,13 +80,11 @@ export function ProfileAdminScreen({
   const [fullNameInput, setFullNameInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
-  // Chỉ hiển thị các phân quyền RBAC và Kênh Quản Trị khi tài khoản Admin đăng nhập
-  const isAdminLoggedIn = Boolean(
-    currentUser &&
-      (currentUser.role === 'SUPER_ADMIN' ||
-        currentUser.role === 'ADMIN' ||
-        currentUser.isAdminAccount === true)
+  // Phân quyền trên Mobile: Super Admin vs Staff (Nhân viên vận hành)
+  const isSuperAdmin = Boolean(
+    currentUser && (currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'ADMIN')
   );
+  const isStaffOrAdmin = Boolean(isSuperAdmin || currentUser?.role === 'STAFF');
 
   useEffect(() => {
     (async () => {
@@ -90,8 +92,54 @@ export function ProfileAdminScreen({
       if (res.ok && res.data?.data) {
         setCacheStats(res.data.data);
       }
+      if (isStaffOrAdmin) {
+        const [txRes, ctRes] = await Promise.all([
+          apiRequest('/api/admin/payments/transactions'),
+          apiRequest('/api/admin/custom-tours')
+        ]);
+        if (txRes.ok && txRes.data?.data?.mismatchBookings) {
+          setMismatchList(txRes.data.data.mismatchBookings);
+        }
+        if (ctRes.ok && Array.isArray(ctRes.data?.data)) {
+          setCustomToursList(ctRes.data.data);
+        }
+      }
     })();
-  }, []);
+  }, [isStaffOrAdmin]);
+
+  const handleMobileCheckin = async () => {
+    const code = qrInput.trim();
+    if (!code) {
+      Alert.alert('Thiếu mã QR', 'Vui lòng nhập mã vé QR hoặc mã đơn TWM-...');
+      return;
+    }
+    const res = await apiRequest('/api/admin/tickets/verify-checkin', {
+      method: 'POST',
+      body: JSON.stringify({ qrCodeToken: code })
+    });
+    setCheckinStatus({
+      ok: res.ok && res.data?.success,
+      message: res.data?.message || 'Không thể kiểm tra vé QR',
+      booking: res.data?.data || null
+    });
+    if (res.ok && res.data?.success) {
+      onReconnectServer && (await onReconnectServer());
+    }
+  };
+
+  const handleMobileReconcile = async (bookingCode, shortfallAmount) => {
+    const res = await apiRequest(`/api/admin/payments/${encodeURIComponent(bookingCode)}/reconcile`, {
+      method: 'POST',
+      body: JSON.stringify({ supplementaryAmount: shortfallAmount > 0 ? shortfallAmount : undefined })
+    });
+    if (res.ok && res.data?.success) {
+      Alert.alert('Đối soát thành công ✅', res.data.message);
+      setMismatchList((prev) => prev.filter((item) => item.bookingCode !== bookingCode));
+      onReconnectServer && (await onReconnectServer());
+    } else {
+      Alert.alert('Lỗi đối soát', res.data?.message || 'Không thể đối soát giao dịch.');
+    }
+  };
 
   const handleToggleAuthMode = () => {
     if (authMode === 'login') {
@@ -364,7 +412,7 @@ export function ProfileAdminScreen({
       )}
 
       {/* 2. PHÂN QUYỀN RBAC: CHỈ HIỂN THỊ KHI TÀI KHOẢN ADMIN ĐĂNG NHẬP */}
-      {isAdminLoggedIn && (
+      {(isSuperAdmin || currentUser?.isAdminAccount === true) && (
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>🔐 Quản Lý & Chuyển Đổi Phân Quyền RBAC (Admin)</Text>
           <Text style={styles.sectionSub}>
@@ -433,59 +481,144 @@ export function ProfileAdminScreen({
         </View>
       </View>
 
-      {/* 4. KÊNH QUẢN TRỊ DI ĐỘNG (CHỈ HIỂN THỊ KHI TÀI KHOẢN ADMIN ĐĂNG NHẬP) */}
-      {isAdminLoggedIn && (
+      {/* 4. KÊNH QUẢN TRỊ & VẬN HÀNH DI ĐỘNG (SUPER ADMIN & STAFF) */}
+      {isStaffOrAdmin && (
         <View style={styles.adminPanel}>
-          <Text style={styles.adminHeaderTitle}>⚡ KÊNH QUẢN TRỊ DOANH NGHIỆP (MOBILE ADMIN)</Text>
+          <Text style={styles.adminHeaderTitle}>
+            {isSuperAdmin ? '⚡ KÊNH QUẢN TRỊ DOANH NGHIỆP (MOBILE ADMIN)' : '💼 VẬN HÀNH HIỆN TRƯỜNG (STAFF EXPO)'}
+          </Text>
           <Text style={styles.adminHeaderSub}>
-            Đồng bộ thời gian thực với Microsoft SQL Server & Caching Engine
+            Đồng bộ thời gian thực với Microsoft SQL Server • Soát vé QR & Đối soát VietQR
           </Text>
 
-          {/* Bento KPI Grid 2x2 */}
-          <View style={styles.bentoGrid}>
-            <View style={styles.bentoBox}>
-              <Text style={styles.bentoLbl}>DOANH THU THỰC NHẬN</Text>
-              <Text style={[styles.bentoVal, { color: '#34D399' }]}>
-                {formatPrice(totalRevenue)}
-              </Text>
-              <Text style={styles.bentoSub}>Tổng hợp từ dbo.bookings</Text>
-            </View>
-            <View style={styles.bentoBox}>
-              <Text style={styles.bentoLbl}>TỔNG ĐƠN HỆ THỐNG</Text>
-              <Text style={[styles.bentoVal, { color: '#38BDF8' }]}>
-                {enterpriseBookings.length} đơn
-              </Text>
-              <Text style={styles.bentoSub}>SQL Server Live</Text>
-            </View>
-            <View style={styles.bentoBox}>
-              <Text style={styles.bentoLbl}>TOUR ĐANG KINH DOANH</Text>
-              <Text style={styles.bentoVal}>{tours.length} tour</Text>
-              <Text style={styles.bentoSub}>Chống overbooking</Text>
-            </View>
-            <View style={styles.bentoBox}>
-              <Text style={styles.bentoLbl}>ĐÁNH GIÁ XÁC THỰC</Text>
-              <Text style={[styles.bentoVal, { color: '#FBBF24' }]}>
-                {reviews.length} đánh giá
-              </Text>
-              <Text style={styles.bentoSub}>100% đơn COMPLETED</Text>
-            </View>
-          </View>
-
-          {/* Caching Engine Monitor Widget */}
-          <View style={styles.cacheBox}>
-            <View style={styles.cacheTop}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cacheTitle}>🚀 Bộ Nhớ Đệm (Caching Engine)</Text>
-                <Text style={styles.cacheSub}>
-                  {cacheStats.engine || 'Smart FastCache'} • Độ trễ: {cacheStats.avgResponseTimeMs || '8.4ms'} • Hit: {cacheStats.hitRatio || '94%'}
+          {/* Bento KPI Grid 2x2 (Doanh thu tổng chỉ hiển thị cho Super Admin) */}
+          {isSuperAdmin && (
+            <View style={styles.bentoGrid}>
+              <View style={styles.bentoBox}>
+                <Text style={styles.bentoLbl}>DOANH THU THỰC NHẬN</Text>
+                <Text style={[styles.bentoVal, { color: '#34D399' }]}>
+                  {formatPrice(totalRevenue)}
                 </Text>
+                <Text style={styles.bentoSub}>Tổng hợp từ dbo.bookings</Text>
               </View>
-              <TouchableOpacity style={styles.flushBtn} onPress={handleFlushCache}>
-                <Ionicons name="refresh" size={14} color="#FFFFFF" />
-                <Text style={styles.flushBtnText}>Xóa Cache</Text>
+              <View style={styles.bentoBox}>
+                <Text style={styles.bentoLbl}>TỔNG ĐƠN HỆ THỐNG</Text>
+                <Text style={[styles.bentoVal, { color: '#38BDF8' }]}>
+                  {enterpriseBookings.length} đơn
+                </Text>
+                <Text style={styles.bentoSub}>SQL Server Live</Text>
+              </View>
+              <View style={styles.bentoBox}>
+                <Text style={styles.bentoLbl}>TOUR ĐANG KINH DOANH</Text>
+                <Text style={styles.bentoVal}>{tours.length} tour</Text>
+                <Text style={styles.bentoSub}>Chống overbooking</Text>
+              </View>
+              <View style={styles.bentoBox}>
+                <Text style={styles.bentoLbl}>ĐÁNH GIÁ XÁC THỰC</Text>
+                <Text style={[styles.bentoVal, { color: '#FBBF24' }]}>
+                  {reviews.length} đánh giá
+                </Text>
+                <Text style={styles.bentoSub}>100% đơn COMPLETED</Text>
+              </View>
+            </View>
+          )}
+
+          {/* 7.2 Soát Vé & Check-in QR Gatekeeper trên Expo Go */}
+          <View style={styles.cacheBox}>
+            <Text style={styles.cacheTitle}>🎫 Soát Vé & Check-in QR Khởi Hành (Gatekeeper)</Text>
+            <Text style={[styles.cacheSub, { marginBottom: 8 }]}>
+              Nhập mã vé QR hoặc mã đơn TWM-... để xác thực thanh toán và chuyển trạng thái IN_TOUR:
+            </Text>
+            <View style={styles.replyRow}>
+              <TextInput
+                style={styles.replyInput}
+                placeholder="QR-TWM-... hoặc TWM-..."
+                placeholderTextColor="#94A3B8"
+                value={qrInput}
+                onChangeText={setQrInput}
+                autoCapitalize="characters"
+              />
+              <TouchableOpacity style={styles.replySendBtn} onPress={handleMobileCheckin}>
+                <Text style={styles.replySendText}>Check-in</Text>
               </TouchableOpacity>
             </View>
+            {checkinStatus && (
+              <View
+                style={{
+                  marginTop: 8,
+                  padding: 10,
+                  borderRadius: 10,
+                  backgroundColor: checkinStatus.ok ? 'rgba(16, 185, 129, 0.22)' : 'rgba(244, 63, 94, 0.22)'
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>
+                  {checkinStatus.ok ? '✅ HỢP LỆ (IN_TOUR)' : '⛔ TỪ CHỐI CHECK-IN'}
+                </Text>
+                <Text style={{ color: '#E2E8F0', fontSize: 11.5, marginTop: 2 }}>{checkinStatus.message}</Text>
+              </View>
+            )}
           </View>
+
+          {/* 7.1 Đơn VietQR Lệch Tiền / Chờ Đối Soát */}
+          {mismatchList.length > 0 && (
+            <View style={{ marginBottom: 14 }}>
+              <Text style={styles.modSectionTitle}>
+                🏦 Đơn Lệch Tiền / Chờ Đối Soát ({mismatchList.length})
+              </Text>
+              {mismatchList.slice(0, 4).map((mb) => (
+                <View key={mb.bookingCode} style={styles.modReviewCard}>
+                  <View style={styles.modReviewHeader}>
+                    <Text style={styles.modAuthor}>{mb.bookingCode}</Text>
+                    <Text style={{ color: '#FDA4AF', fontSize: 11, fontWeight: '800' }}>{mb.paymentStatus}</Text>
+                  </View>
+                  <Text style={styles.modComment}>
+                    {mb.contactName} • Cần: {formatPrice(mb.finalAmount)} • Thiếu: {formatPrice(mb.shortfallAmount)}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.replySendBtn, { paddingVertical: 8, alignSelf: 'flex-start' }]}
+                    onPress={() => handleMobileReconcile(mb.bookingCode, mb.shortfallAmount)}
+                  >
+                    <Text style={styles.replySendText}>Xác nhận Thu bổ sung & Cấp vé QR</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* 7.3 Yêu cầu Tour Đoàn B2B */}
+          {customToursList.length > 0 && (
+            <View style={{ marginBottom: 14 }}>
+              <Text style={styles.modSectionTitle}>
+                🏢 Yêu Cầu Tour Đoàn B2B ({customToursList.length})
+              </Text>
+              {customToursList.slice(0, 3).map((ct) => (
+                <View key={ct.requestCode} style={styles.modReviewCard}>
+                  <Text style={styles.modAuthor}>{ct.requestCode} • {ct.contactName}</Text>
+                  <Text style={styles.modComment}>
+                    {ct.destination || 'Theo yêu cầu'} • {ct.guestCount || ''} • Trạng thái: {ct.requestStatus}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Caching Engine Monitor Widget (Chỉ Super Admin được xóa Cache) */}
+          {isSuperAdmin && (
+            <View style={styles.cacheBox}>
+              <View style={styles.cacheTop}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cacheTitle}>🚀 Bộ Nhớ Đệm (Caching Engine)</Text>
+                  <Text style={styles.cacheSub}>
+                    {cacheStats.engine || 'Smart FastCache'} • Độ trễ: {cacheStats.avgResponseTimeMs || '8.4ms'} • Hit: {cacheStats.hitRatio || '94%'}
+                  </Text>
+                </View>
+                <TouchableOpacity style={styles.flushBtn} onPress={handleFlushCache}>
+                  <Ionicons name="refresh" size={14} color="#FFFFFF" />
+                  <Text style={styles.flushBtnText}>Xóa Cache</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
 
           {/* Kiểm duyệt & Phản hồi Đánh giá trên Mobile */}
           <Text style={styles.modSectionTitle}>

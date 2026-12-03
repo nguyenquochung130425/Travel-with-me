@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, ArrowUpDown, X, Sparkles, Compass, Waves, Mountain, Palmtree, Landmark, Heart } from 'lucide-react';
+import { Search, ArrowUpDown, X } from 'lucide-react';
 
 export function FilterBar({
   categories,
@@ -11,81 +11,67 @@ export function FilterBar({
   setSortBy,
   totalResults
 }) {
-  const getCategoryIcon = (name) => {
-    const n = name?.toLowerCase() || '';
-    if (n.includes('du thuyền') || n.includes('biển')) return <Waves size={15} />;
-    if (n.includes('núi') || n.includes('khám phá') || n.includes('sa pa')) return <Mountain size={15} />;
-    if (n.includes('nghỉ dưỡng') || n.includes('đảo')) return <Palmtree size={15} />;
-    if (n.includes('văn hóa') || n.includes('di sản')) return <Landmark size={15} />;
-    return <Sparkles size={15} />;
-  };
-
   return (
-    <div className="filter-bar-container">
-      {/* Categories Row with Icons */}
-      <div className="categories-pills-row">
+    <div className="home-catalog-filter-header">
+      <div className="home-catalog-title-row">
+        <div>
+          <span className="home-kicker">ƯU ĐÃI NỔI BẬT</span>
+          <h2 className="home-heading">Tour & Combo hot tuần này</h2>
+        </div>
+
+        {/* Search & Sort compact controls */}
+        <div className="home-catalog-controls">
+          <div className="home-catalog-search">
+            <Search size={15} className="home-catalog-search-icon" />
+            <input
+              type="text"
+              placeholder="Tìm tên tour, điểm đến..."
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+            {keyword && (
+              <button
+                type="button"
+                className="home-catalog-clear"
+                onClick={() => setKeyword('')}
+                title="Xóa tìm kiếm"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+
+          <div className="home-catalog-sort">
+            <ArrowUpDown size={14} />
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="popular">Phổ biến nhất ({totalResults})</option>
+              <option value="rating">Đánh giá cao nhất</option>
+              <option value="price_asc">Giá thấp đến cao</option>
+              <option value="price_desc">Giá cao xuống thấp</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Category Pill Tabs */}
+      <div className="home-catalog-tabs">
         <button
-          className={`category-pill ${selectedCategory === 'all' ? 'active' : ''}`}
+          type="button"
+          className={`home-cat-tab ${selectedCategory === 'all' ? 'active' : ''}`}
           onClick={() => setSelectedCategory('all')}
         >
-          <Compass size={15} />
-          <span>Tất cả chủ đề</span>
+          Tất cả
         </button>
         {categories.map((cat) => (
           <button
             key={cat.id}
-            className={`category-pill ${selectedCategory === cat.id ? 'active' : ''}`}
+            type="button"
+            className={`home-cat-tab ${selectedCategory === cat.id ? 'active' : ''}`}
             onClick={() => setSelectedCategory(cat.id)}
           >
-            {getCategoryIcon(cat.name)}
-            <span>{cat.name}</span>
+            {cat.name}
           </button>
         ))}
-      </div>
-
-      {/* Control Tools Bar */}
-      <div className="filter-tools-row glass-panel">
-        {/* Search Input with quick clear */}
-        <div className="search-input-wrapper">
-          <Search size={18} className="search-icon" />
-          <input
-            type="text"
-            className="search-input-field"
-            placeholder="Tìm theo tên tour, địa danh (VD: Hạ Long, Bà Nà, Fansipan, Phú Quốc...)"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-          />
-          {keyword && (
-            <button
-              className="btn-clear-search"
-              onClick={() => setKeyword('')}
-              title="Xóa tìm kiếm"
-            >
-              <X size={15} />
-            </button>
-          )}
-        </div>
-
-        {/* Sorting Dropdown */}
-        <div className="sort-wrapper">
-          <ArrowUpDown size={16} className="text-primary-600" />
-          <span className="sort-label">Sắp xếp:</span>
-          <select
-            className="sort-select"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-          >
-            <option value="popular">🔥 Phổ biến nhất</option>
-            <option value="rating">⭐ Đánh giá cao nhất (5★)</option>
-            <option value="price_asc">📉 Giá từ thấp đến cao</option>
-            <option value="price_desc">📈 Giá từ cao xuống thấp</option>
-          </select>
-        </div>
-
-        {/* Counter Badge */}
-        <div className="results-counter">
-          Tìm thấy <span className="counter-badge">{totalResults}</span> tour phù hợp
-        </div>
       </div>
     </div>
   );

@@ -38,6 +38,61 @@ export function MyTripsScreen({
   const [comment, setComment] = useState('Hành trình tuyệt vời, hướng dẫn viên chu đáo và dịch vụ đúng chuẩn 5 sao!');
   const [selectedPhotos, setSelectedPhotos] = useState([PRESET_REVIEW_PHOTOS[0]]);
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [webhookLoading, setWebhookLoading] = useState(false);
+  const [lastMobileTxId, setLastMobileTxId] = useState(`MOBTX-${Date.now().toString().slice(-6)}`);
+
+  const handleMobileWebhookVerify = async (scenario) => {
+    if (!activeTicketModalBooking) return;
+    setWebhookLoading(true);
+    const expectedAmt =
+      Number(
+        activeTicketModalBooking.finalAmount ??
+          activeTicketModalBooking.totalAmount ??
+          activeTicketModalBooking.totalPrice
+      ) || 3450000;
+
+    const txId =
+      scenario === 'DUPLICATE'
+        ? lastMobileTxId
+        : `MOBTX-${Date.now().toString().slice(-6)}`;
+    if (scenario === 'EXACT') setLastMobileTxId(txId);
+
+    const payload = {
+      gatewayTransactionId: txId,
+      bookingCode: activeTicketModalBooking.bookingCode || activeTicketModalBooking.id,
+      transferContent: `TWMPAY ${activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}`,
+      transferAmount: scenario === 'WRONG_AMOUNT' ? Math.max(100000, expectedAmt - 500000) : expectedAmt,
+      bankCode: 'MB',
+      accountNumber: '0912345678',
+      eventType: scenario === 'EXPIRED' ? 'EXPIRED' : 'TRANSFER_SUCCESS'
+    };
+
+    const res = await apiRequest('/api/payments/webhook/vietqr', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    setWebhookLoading(false);
+
+    if (res.data?.isDuplicate) {
+      Alert.alert('Chống giao dịch trùng (Idempotency)', res.data.message);
+      return;
+    }
+
+    if (res.ok && res.data?.success && res.data?.data) {
+      setActiveTicketModalBooking(res.data.data);
+      onRefreshBookings && onRefreshBookings();
+      Alert.alert('Đã xác nhận thanh toán ✅', res.data.message);
+    } else {
+      if (res.data?.data) {
+        setActiveTicketModalBooking(res.data.data);
+        onRefreshBookings && onRefreshBookings();
+      }
+      Alert.alert(
+        'Từ chối cấp vé QR ⚠️',
+        res.data?.message || 'Số tiền chuyển khoản không hợp lệ, chưa thể cấp vé QR!'
+      );
+    }
+  };
 
   const filteredBookings = bookings.filter((b) => {
     if (filterStatus === 'ALL') return true;
@@ -116,17 +171,30 @@ export function MyTripsScreen({
     }
   };
 
-  const getStatusStyle = (status) => {
-    const st = (status || '').toUpperCase();
+  const getStatusStyle = (item) => {
+    const st = (item?.status || '').toUpperCase();
+    const pSt = (item?.paymentStatus || '').toUpperCase();
+    if (pSt === 'AMOUNT_MISMATCH') {
+      return { bg: '#FFE4E6', text: '#BE123C', label: 'SAI SỐ TIỀN - CHƯA CẤP VÉ' };
+    }
     if (st === 'COMPLETED') return { bg: '#DCFCE7', text: '#15803D', label: 'ĐÃ HOÀN THÀNH (COMPLETED)' };
-    if (st === 'CONFIRMED' || st === 'PAID') return { bg: '#E0F2FE', text: '#0369A1', label: 'ĐÃ XÁC NHẬN VÉ QR' };
-    if (st === 'CANCELLED') return { bg: '#FFE4E6', text: '#BE123C', label: 'ĐÃ HỦY' };
-    return { bg: '#FEF3C7', text: '#B45309', label: st || 'CHỜ XỬ LÝ' };
+    if (st === 'IN_TOUR') {
+      return { bg: '#DBEAFE', text: '#1D4ED8', label: 'ĐÃ CHECK-IN • ĐANG ĐI TOUR' };
+    }
+    if ((st === 'CONFIRMED' || st === 'PAID') && pSt === 'PAID') {
+      return { bg: '#E0F2FE', text: '#0369A1', label: 'ĐÃ THANH TOÁN & CẤP VÉ QR' };
+    }
+    if (st === 'CANCELLED' || st === 'EXPIRED' || st === 'PAYMENT_FAILED') {
+      return { bg: '#FFE4E6', text: '#BE123C', label: st === 'EXPIRED' ? 'QUÁ HẠN THANH TOÁN' : 'ĐÃ HỦY' };
+    }
+    return { bg: '#FEF3C7', text: '#B45309', label: 'CHỜ THANH TOÁN VIETQR' };
   };
 
   const renderBookingCard = ({ item }) => {
-    const badge = getStatusStyle(item.status);
+    const badge = getStatusStyle(item);
     const isCompleted = (item.status || '').toUpperCase() === 'COMPLETED';
+    const isPaidVerified =
+      (item.paymentStatus || '').toUpperCase() === 'PAID' && Boolean(item.qrCodeToken);
     const code = item.bookingCode || item.id;
     const adultCount = item.numAdults ?? item.adults ?? 1;
     const childCount = item.numChildren ?? item.children ?? 0;
@@ -182,8 +250,10 @@ export function MyTripsScreen({
             style={styles.qrBtn}
             onPress={() => setActiveTicketModalBooking(item)}
           >
-            <Ionicons name="qr-code" size={15} color="#0F172A" />
-            <Text style={styles.qrBtnText}>{t('viewTicket')}</Text>
+            <Ionicons name={isPaidVerified ? 'qr-code' : 'card-outline'} size={15} color="#0F172A" />
+            <Text style={styles.qrBtnText}>
+              {isPaidVerified ? t('viewTicket') : 'Thanh Toán QR'}
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -287,19 +357,100 @@ export function MyTripsScreen({
 
                 <View style={styles.ticketBody}>
                   <Text style={styles.ticketTourTitle}>{activeTicketModalBooking.tourTitle}</Text>
-                  <View style={styles.qrFrame}>
-                    <Image
-                      source={{
-                        uri: `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
-                          `TWM-PASS|${activeTicketModalBooking.qrCodeToken || activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}|${activeTicketModalBooking.contactName || activeTicketModalBooking.customerName || currentUser?.fullName || ''}`
-                        )}`
-                      }}
-                      style={styles.qrImage}
-                    />
-                  </View>
-                  <Text style={styles.qrHint}>
-                    Xuất trình mã QR này trên ứng dụng Expo Go cho Hướng dẫn viên khi lên xe/du thuyền
-                  </Text>
+                  {activeTicketModalBooking.paymentStatus === 'PAID' &&
+                  activeTicketModalBooking.qrCodeToken ? (
+                    <>
+                      <View style={styles.qrFrame}>
+                        <Image
+                          source={{
+                            uri: `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
+                              `TWM-PASS|${activeTicketModalBooking.qrCodeToken}|${
+                                activeTicketModalBooking.contactName ||
+                                activeTicketModalBooking.customerName ||
+                                currentUser?.fullName ||
+                                ''
+                              }`
+                            )}`
+                          }}
+                          style={styles.qrImage}
+                        />
+                      </View>
+                      <Text style={styles.qrHint}>
+                        ✅ Đã xác nhận thanh toán VietQR! Mã vé chính thức: {activeTicketModalBooking.qrCodeToken}
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <View style={[styles.qrFrame, { borderColor: '#2563EB' }]}>
+                        <Image
+                          source={{
+                            uri: `https://img.vietqr.io/image/970422-0912345678-compact2.png?amount=${
+                              Number(
+                                activeTicketModalBooking.finalAmount ??
+                                  activeTicketModalBooking.totalAmount ??
+                                  activeTicketModalBooking.totalPrice
+                              ) || 0
+                            }&addInfo=${encodeURIComponent(
+                              `TWMPAY ${activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}`
+                            )}`
+                          }}
+                          style={styles.qrImage}
+                        />
+                      </View>
+                      <Text style={[styles.qrHint, { color: '#B45309', fontWeight: '700' }]}>
+                        🔒 Đơn đang chờ thanh toán VietQR (Nội dung: TWMPAY{' '}
+                        {activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}). Vé điện tử chỉ mở khóa sau khi nhận Webhook xác nhận!
+                      </Text>
+                      <View style={{ width: '100%', gap: 8, marginBottom: 12 }}>
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: '#0D9488',
+                            paddingVertical: 10,
+                            borderRadius: 10,
+                            alignItems: 'center'
+                          }}
+                          disabled={webhookLoading}
+                          onPress={() => handleMobileWebhookVerify('EXACT')}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
+                            ✅ Webhook: Thanh toán ĐÚNG số tiền → Cấp vé QR
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: '#FEF3C7',
+                            borderWidth: 1,
+                            borderColor: '#F59E0B',
+                            paddingVertical: 9,
+                            borderRadius: 10,
+                            alignItems: 'center'
+                          }}
+                          disabled={webhookLoading}
+                          onPress={() => handleMobileWebhookVerify('WRONG_AMOUNT')}
+                        >
+                          <Text style={{ color: '#B45309', fontSize: 12, fontWeight: '800' }}>
+                            ⚠️ Webhook: Thanh toán SAI số tiền (Thiếu 500k)
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: '#E0F2FE',
+                            borderWidth: 1,
+                            borderColor: '#0284C7',
+                            paddingVertical: 9,
+                            borderRadius: 10,
+                            alignItems: 'center'
+                          }}
+                          disabled={webhookLoading}
+                          onPress={() => handleMobileWebhookVerify('DUPLICATE')}
+                        >
+                          <Text style={{ color: '#0369A1', fontSize: 12, fontWeight: '800' }}>
+                            🔁 Webhook: Gửi giao dịch TRÙNG mã (Idempotency)
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  )}
 
                   <View style={styles.ticketMetaBox}>
                     <View style={styles.ticketMetaRow}>

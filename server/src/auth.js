@@ -11,6 +11,7 @@ import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 import { getDbPool, sql } from './db.js';
+import { writeAuditLog } from './audit.js';
 
 const router = express.Router();
 
@@ -88,24 +89,131 @@ function getMailer() {
 // In-memory fallback: { tokenHash -> { userId, expiresAt, used } }
 const resetTokenStore = new Map();
 
+// ─── RBAC Permission Matrix (2.2 Chuẩn hóa phân quyền người dùng) ────────────
+export const RBAC_MATRIX = {
+  roles: {
+    SUPER_ADMIN: {
+      code: 'SUPER_ADMIN',
+      name: 'Quản trị viên cấp cao (Super Admin)',
+      permissions: [
+        'users:read', 'users:update_role', 'users:toggle_status',
+        'tours:read', 'tours:create', 'tours:update', 'tours:delete',
+        'bookings:read_all', 'bookings:update_status', 'bookings:export_csv', 'bookings:sweep_expired',
+        'payments:transactions_read', 'payments:reconcile',
+        'tickets:verify_checkin', 'custom_tours:manage', 'audit_logs:read',
+        'reports:read_dashboard', 'reviews:moderate', 'reviews:reply',
+        'system:flush_cache', 'profile:update_own'
+      ]
+    },
+    STAFF: {
+      code: 'STAFF',
+      name: 'Nhân viên vận hành (Staff)',
+      permissions: [
+        'tours:read',
+        'bookings:read_all', 'bookings:update_status', 'bookings:export_csv', 'bookings:sweep_expired',
+        'payments:transactions_read', 'payments:reconcile',
+        'tickets:verify_checkin', 'custom_tours:manage',
+        'reviews:reply', 'profile:update_own'
+      ],
+      restricted: [
+        'users:update_role', 'tours:create', 'tours:update', 'tours:delete',
+        'reports:read_dashboard', 'system:flush_cache', 'audit_logs:read'
+      ]
+    },
+    USER: {
+      code: 'USER',
+      name: 'Khách hàng (Customer)',
+      permissions: [
+        'tours:read', 'bookings:create', 'bookings:pay_qr',
+        'bookings:read_own', 'bookings:cancel_own', 'tickets:view_own_paid',
+        'reviews:create_completed_own', 'community:post', 'profile:update_own'
+      ],
+      restricted: [
+        'bookings:read_others', 'bookings:cancel_others',
+        'bookings:read_all', 'bookings:update_status',
+        'tours:create', 'tours:update', 'tours:delete',
+        'users:read', 'users:update_role', 'reports:read_dashboard', 'system:flush_cache'
+      ]
+    }
+  }
+};
+
 // ─── JWT auth middleware ─────────────────────────────────────────────────────
+
+export function optionalAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
+  if (token) {
+    try {
+      req.user = jwt.verify(token, JWT_SECRET);
+    } catch {
+      req.user = null;
+    }
+  }
+  next();
+}
 
 export function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) return res.status(401).json({ success: false, message: 'Yêu cầu đăng nhập' });
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
+  if (!token) {
+    return res.status(401).json({
+      success: false,
+      code: 'AUTH_REQUIRED',
+      message: 'Yêu cầu đăng nhập (Thiếu JWT Bearer Token)'
+    });
+  }
   try {
     req.user = jwt.verify(token, JWT_SECRET);
     next();
   } catch {
-    res.status(401).json({ success: false, message: 'Token không hợp lệ hoặc đã hết hạn' });
+    res.status(401).json({
+      success: false,
+      code: 'INVALID_TOKEN',
+      message: 'Token không hợp lệ hoặc đã hết hạn'
+    });
   }
+}
+
+export function requireStaffOrAdmin(req, res, next) {
+  requireAuth(req, res, () => {
+    if (!['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(req.user.role)) {
+      void writeAuditLog({
+        actorUserId: req.user?.userId,
+        actorEmail: req.user?.email,
+        actorRole: req.user?.role,
+        actionType: 'RBAC_UNAUTHORIZED_ATTEMPT',
+        targetRef: `${req.method} ${req.originalUrl || req.path}`,
+        statusCode: 403,
+        detailMessage: `Chặn ${req.user?.role || 'USER'} truy cập endpoint vận hành (Yêu cầu STAFF/SUPER_ADMIN).`
+      });
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN_STAFF_REQUIRED',
+        message: 'Truy cập trái quyền: Chỉ Nhân viên vận hành (STAFF) hoặc Quản trị viên (SUPER_ADMIN) mới có quyền thực hiện!'
+      });
+    }
+    next();
+  });
 }
 
 export function requireAdmin(req, res, next) {
   requireAuth(req, res, () => {
     if (req.user.role !== 'SUPER_ADMIN' && req.user.role !== 'ADMIN') {
-      return res.status(403).json({ success: false, message: 'Chỉ quản trị viên mới có quyền thực hiện thao tác này' });
+      void writeAuditLog({
+        actorUserId: req.user?.userId,
+        actorEmail: req.user?.email,
+        actorRole: req.user?.role,
+        actionType: 'RBAC_UNAUTHORIZED_ATTEMPT',
+        targetRef: `${req.method} ${req.originalUrl || req.path}`,
+        statusCode: 403,
+        detailMessage: `Chặn ${req.user?.role || 'USER'} truy cập endpoint Super Admin.`
+      });
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN_ADMIN_REQUIRED',
+        message: 'Truy cập trái quyền: Chỉ Super Admin mới có quyền quản trị cấp cao này (Nhân viên vận hành và Khách hàng không được phép)!'
+      });
     }
     next();
   });
@@ -455,4 +563,86 @@ router.get('/me', requireAuth, async (req, res) => {
   }
 });
 
+// ─── PUT /api/auth/profile (2.2 Khách hàng cập nhật hồ sơ cá nhân) ───────────
+router.put('/profile', requireAuth, async (req, res) => {
+  const { fullName, phone, targetUserId, role } = req.body;
+
+  // Chặn tự ý nâng quyền (Privilege Escalation Protection)
+  if (role && role !== req.user.role) {
+    void writeAuditLog({
+      actorUserId: req.user?.userId,
+      actorEmail: req.user?.email,
+      actorRole: req.user?.role,
+      actionType: 'RBAC_UNAUTHORIZED_ATTEMPT',
+      targetRef: 'PUT /api/auth/profile',
+      statusCode: 403,
+      detailMessage: `Chặn tự nâng quyền từ ${req.user.role} lên ${role}.`
+    });
+    return res.status(403).json({
+      success: false,
+      code: 'RBAC_SELF_ESCALATION_BLOCKED',
+      message: 'Truy cập trái quyền: Bạn không được phép tự thay đổi vai trò phân quyền (Role) của mình!'
+    });
+  }
+
+  // Chặn chỉnh sửa hồ sơ của tài khoản khác (IDOR Protection)
+  if (targetUserId && String(targetUserId) !== String(req.user.userId) && req.user.role !== 'SUPER_ADMIN') {
+    void writeAuditLog({
+      actorUserId: req.user?.userId,
+      actorEmail: req.user?.email,
+      actorRole: req.user?.role,
+      actionType: 'IDOR_BLOCKED',
+      targetRef: `PUT /api/auth/profile?targetUserId=${targetUserId}`,
+      statusCode: 403,
+      detailMessage: `Chặn IDOR sửa hồ sơ user #${targetUserId} từ user #${req.user.userId}.`
+    });
+    return res.status(403).json({
+      success: false,
+      code: 'RBAC_IDOR_PROFILE_BLOCKED',
+      message: 'Truy cập trái quyền: Bạn không thể chỉnh sửa hồ sơ cá nhân của tài khoản khác!'
+    });
+  }
+
+  if (!fullName || !String(fullName).trim()) {
+    return res.status(400).json({ success: false, message: 'Họ và tên không được để trống' });
+  }
+
+  try {
+    const pool = await getDbPool();
+    await pool.request()
+      .input('userId', sql.BigInt, req.user.userId)
+      .input('fullName', sql.NVarChar(150), String(fullName).trim())
+      .input('phone', sql.VarChar(30), phone ? String(phone).trim() : null)
+      .query(`
+        UPDATE dbo.users
+        SET full_name = @fullName,
+            phone_number = COALESCE(@phone, phone_number)
+        WHERE user_id = @userId;
+      `);
+
+    return res.json({
+      success: true,
+      message: 'Đã cập nhật hồ sơ cá nhân thành công trên SQL Server!',
+      data: {
+        userId: req.user.userId,
+        fullName: String(fullName).trim(),
+        phone: phone ? String(phone).trim() : '',
+        email: req.user.email,
+        role: req.user.role
+      }
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Lỗi cập nhật hồ sơ: ' + err.message });
+  }
+});
+
+// ─── GET /api/auth/rbac-matrix ────────────────────────────────────────────────
+router.get('/rbac-matrix', (req, res) => {
+  res.json({
+    success: true,
+    data: RBAC_MATRIX
+  });
+});
+
+export { makeJwt };
 export default router;

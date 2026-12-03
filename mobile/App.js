@@ -108,10 +108,11 @@ function MainMobileApp() {
           setNotifications([]);
         }
 
-        // 4. Nếu là tài khoản Admin, tải thêm toàn bộ đơn hàng từ SQL Server cho Dashboard quản trị
+        // 4. Nếu là tài khoản Admin hoặc Nhân viên vận hành (STAFF), tải thêm toàn bộ đơn hàng từ SQL Server
         if (
           activeUser.role === 'SUPER_ADMIN' ||
           activeUser.role === 'ADMIN' ||
+          activeUser.role === 'STAFF' ||
           activeUser.isAdminAccount
         ) {
           const admBkRes = await apiRequest('/api/admin/bookings');

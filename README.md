@@ -51,6 +51,13 @@
   - Gửi phản hồi chính thức từ Ban Quản Trị (`POST /api/admin/reviews/:id/reply`) hiển thị trực tiếp dưới nhận xét của khách hàng.
 - **Giám sát Bộ nhớ đệm Hiệu năng cao (Redis / FastCache):**
   - Theo dõi tỷ lệ `HIT/MISS`, tốc độ phản hồi trung bình (`< 10ms`) và dọn dẹp bộ nhớ đệm (`Flush Cache`) trực tiếp trên Admin Dashboard.
+- **Vận hành Doanh nghiệp & Đối soát Tuần 7 (Enterprise Operations):**
+  - **Đối soát Giao dịch VietQR (`dbo.payment_transactions`):** Theo dõi lịch sử Webhook ngân hàng, chống giao dịch trùng (Idempotency) và xử lý thu bổ sung cho đơn lệch số tiền (`AMOUNT_MISMATCH`).
+  - **Soát vé & Check-in QR Gatekeeper (`IN_TOUR`):** Nhân viên vận hành (`STAFF`) quét kiểm tra hiệu lực vé QR 4 bước tại điểm đón khách.
+  - **Quản lý Yêu cầu Tour Đoàn B2B (`dbo.custom_tour_requests`):** Tiếp nhận yêu cầu thiết kế tour đoàn/Teambuilding từ Trang chủ, ghi chú báo giá và cập nhật trạng thái xử lý.
+  - **Thu hồi giữ chỗ quá hạn 15 phút (`Auto-Expiry Worker`):** Tự động chuyển đơn quá hạn thanh toán sang `EXPIRED` và giải phóng chỗ trống trên `dbo.tour_schedules`.
+  - **Nhật ký Kiểm toán Bảo mật (`dbo.audit_logs`):** Lưu vết thay đổi vai trò RBAC, đối soát, soát vé và chặn truy cập trái quyền (`HTTP 403` / `IDOR`).
+  - **Xuất Manifest Đoàn (CSV UTF-8 BOM), Báo cáo VietQR & In Hóa đơn Điện tử PDF.**
 
 ---
 
@@ -74,9 +81,9 @@
 | **Web Client (`client/`)** | React 19, Vite 8, Vanilla CSS (Luxury Travel Design System, Glassmorphism, Bento Grid), Lucide Icons |
 | **Mobile App (`mobile/`)** | React Native 0.88, Expo SDK 58, `@react-native-async-storage/async-storage`, `expo-constants`, `@expo/vector-icons`, kiểm thử trực tiếp trên **Expo Go (iOS & Android)** |
 | **Backend Server (`server/`)** | Node.js (ES Modules), Express.js (`0.0.0.0:5000`), JWT Authentication, Bcryptjs, CORS |
-| **Cơ sở dữ liệu** | **Microsoft SQL Server** (kết nối qua thư viện `mssql` pool connection), 15+ bảng quan hệ |
+| **Cơ sở dữ liệu** | **Microsoft SQL Server** (kết nối qua thư viện `mssql` pool connection), 25 bảng quan hệ & Non-Clustered Indexes |
 | **Bộ nhớ đệm & Đa ngôn ngữ** | Redis / Smart In-Memory FastCache (`< 10ms` latency), Context i18n (`VI`/`EN`) & Multi-Currency (`VND`/`USD`/`EUR`/`JPY`) |
-| **Tài liệu & Báo cáo** | [baocao.md](file:///d:/Projects/Travel-with-me/baocao.md), [baocao2.md](file:///d:/Projects/Travel-with-me/baocao2.md), [baocao3.md](file:///d:/Projects/Travel-with-me/baocao3.md), [baocao4.md](file:///d:/Projects/Travel-with-me/baocao4.md), [baocao5.md](file:///d:/Projects/Travel-with-me/baocao5.md), [docs/SPECIFICATION.md](file:///d:/Projects/Travel-with-me/docs/SPECIFICATION.md) |
+| **Tài liệu & Báo cáo** | [baocao.md](file:///D:/Projects/Travel-with-me/baocao.md), [baocao2.md](file:///D:/Projects/Travel-with-me/baocao2.md), [baocao3.md](file:///D:/Projects/Travel-with-me/baocao3.md), [baocao4.md](file:///D:/Projects/Travel-with-me/baocao4.md), [baocao5.md](file:///D:/Projects/Travel-with-me/baocao5.md), [baocao7.md](file:///D:/Projects/Travel-with-me/baocao7.md), [docs/SPECIFICATION.md](file:///D:/Projects/Travel-with-me/docs/SPECIFICATION.md) |
 
 ---
 
@@ -99,13 +106,13 @@ DB_PASSWORD=your_password
 DB_NAME=TravelWithMe
 ```
 
-Nạp dữ liệu mẫu ban đầu vào SQL Server bằng các script có sẵn:
+Nạp dữ liệu & chạy toàn bộ migrations 1-Click Setup (`001` → `005` + 40 tours + RBAC + Week 7):
 ```bash
-# Nạp dữ liệu tour và đơn đặt hàng mẫu vào database
-node server/sql/003_seed_tours.js
+# Cài đặt & đồng bộ toàn bộ SQL Server tự động (Khuyên dùng)
+npm run setup:all
 
-# Chạy migration và nạp dữ liệu Giai đoạn 4 (Đánh giá, Cộng đồng UGC, Thông báo đa kênh)
-node server/sql/004_run_migration.js
+# Hoặc chạy kiểm thử nghiệm thu Tuần 7 (12 Test Cases + Stress Test)
+npm run test:week7
 ```
 
 ### 2. Khởi chạy Backend Server (Cổng 5000 - Hỗ trợ cả Web & Mobile LAN):
@@ -144,8 +151,9 @@ npm run start:tunnel
 
 | Vai trò | Email | Mật khẩu | Quyền hạn |
 | :--- | :--- | :--- | :--- |
-| **Quản trị viên (Super Admin)** | `admin@travelwithme.vn` | `Admin@123456` | Toàn quyền Kênh Quản Trị, cấu hình vai trò RBAC, quản lý tour, quản lý đơn đặt chỗ, kiểm duyệt đánh giá, xóa Cache |
-| **Người dùng (Customer)** | `user@travelwithme.vn` | `User@123456` | Đặt tour, xem lịch sử chuyến đi cá nhân, lưu tour yêu thích, xem vé điện tử QR, đánh giá đơn `COMPLETED`, đăng bài Cộng đồng |
+| **Quản trị viên (Super Admin)** | `admin@travelwithme.vn` | `Admin@123456` | Toàn quyền Kênh Quản Trị, cấu hình vai trò RBAC, Audit Logs, quản lý 40 tour, đối soát VietQR, xóa Cache |
+| **Nhân viên vận hành (Staff)** | `staff@travelwithme.vn` | `Staff@123456` | Xử lý đơn đặt tour, đối soát VietQR, soát vé Check-in QR (`IN_TOUR`), quản lý Tour Đoàn B2B, xuất Manifest CSV |
+| **Khách hàng (User)** | `hung@example.com` | `123456` | Đặt tour, thanh toán VietQR, xem vé điện tử QR, đánh giá đơn `COMPLETED`, đăng bài Cộng đồng |
 
 *(Trên cả Web và Mobile App đều tích hợp sẵn bộ chuyển đổi nhanh quyền Demo RBAC 1-chạm giúp kiểm thử thuận tiện).*
 

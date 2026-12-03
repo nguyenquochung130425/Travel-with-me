@@ -15,6 +15,7 @@ import { RoleModal } from './components/RoleModal';
 import { AuthModal } from './components/AuthModal';
 import { CommunitySection } from './components/CommunitySection';
 import { NotificationHub } from './components/NotificationHub';
+import { DestinationGridSection, LowerHomepageSections } from './components/HomeLandingSections';
 
 import {
   mockTours,
@@ -252,6 +253,7 @@ export default function App() {
     departureDate: '',
     priceRange: 'all'
   });
+  const [durationFilter, setDurationFilter] = useState('all'); // 'all' | 'short' | 'medium' | 'long'
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [keyword, setKeyword] = useState('');
   const [sortBy, setSortBy] = useState('popular');
@@ -348,10 +350,16 @@ export default function App() {
 
   // Tải toàn bộ đơn đặt và thống kê tăng trưởng từ SQL Server cho Admin Portal
   const fetchAdminData = useCallback(async () => {
+    const role = authUser?.role || currentUser?.role || 'USER';
+    const token = localStorage.getItem('twm_token') || '';
+    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+    const isSuperAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(role);
     try {
       const [bookingsRes, dashRes] = await Promise.all([
-        fetch('/api/admin/bookings').then((r) => r.json()),
-        fetch('/api/admin/dashboard').then((r) => r.json())
+        fetch('/api/admin/bookings', { headers: authHeaders }).then((r) => r.json()),
+        isSuperAdmin
+          ? fetch('/api/admin/dashboard', { headers: authHeaders }).then((r) => r.json())
+          : Promise.resolve({})
       ]);
       if (bookingsRes.success && Array.isArray(bookingsRes.data)) {
         setAdminBookings(bookingsRes.data);
@@ -362,12 +370,12 @@ export default function App() {
     } catch (err) {
       console.error('[Admin fetch error]:', err);
     }
-  }, []);
+  }, [authUser, currentUser]);
 
-  // Tự động tải dữ liệu Admin từ SQL Server khi chuyển sang giao diện Admin hoặc khi Admin đăng nhập
+  // Tự động tải dữ liệu Admin từ SQL Server khi chuyển sang giao diện Admin hoặc khi Admin/Staff đăng nhập
   useEffect(() => {
     const role = authUser?.role || currentUser?.role;
-    if (currentView === 'admin' || ['ADMIN', 'SUPER_ADMIN', 'TOUR_GUIDE'].includes(role)) {
+    if (currentView === 'admin' || ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(role)) {
       fetchAdminData();
     }
   }, [currentView, authUser, currentUser, fetchAdminData]);
@@ -407,6 +415,11 @@ export default function App() {
     if (filters.priceRange === 'under_4m' && minTourPrice >= 4000000) return false;
     if (filters.priceRange === '4m_6m' && (minTourPrice < 4000000 || minTourPrice > 6000000)) return false;
     if (filters.priceRange === 'above_6m' && minTourPrice <= 6000000) return false;
+
+    // Duration filter (2N1Đ / 3N2Đ-4N3Đ / 5+ ngày)
+    if (durationFilter === 'short' && Number(t.durationDays) > 2) return false;
+    if (durationFilter === 'medium' && (Number(t.durationDays) < 3 || Number(t.durationDays) > 4)) return false;
+    if (durationFilter === 'long' && Number(t.durationDays) < 5) return false;
 
     // Wishlist Only Filter
     if (showOnlyWishlist && !wishlist.includes(t.id)) {
@@ -591,11 +604,15 @@ export default function App() {
 
   // Admin cập nhật trạng thái đơn đặt (Lưu trực tiếp vào Microsoft SQL Server)
   const handleUpdateBookingStatus = async (bookingId, newStatus) => {
+    const token = localStorage.getItem('twm_token') || '';
+    const role = authUser?.role || currentUser?.role || 'USER';
+    const isSuperAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(role);
     try {
       const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/status`, {
         method: 'PATCH',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({ status: newStatus })
       });
@@ -618,13 +635,17 @@ export default function App() {
               : b
           )
         );
-        // Tải lại báo cáo Dashboard từ SQL Server để cập nhật ngay doanh thu & biểu đồ
-        fetch('/api/admin/dashboard')
-          .then((r) => r.json())
-          .then((r) => {
-            if (r.success && r.data) setAdminDashboardData(r.data);
+        // Tải lại báo cáo Dashboard từ SQL Server nếu là Super Admin
+        if (isSuperAdmin) {
+          fetch('/api/admin/dashboard', {
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
           })
-          .catch(() => {});
+            .then((r) => r.json())
+            .then((r) => {
+              if (r.success && r.data) setAdminDashboardData(r.data);
+            })
+            .catch(() => {});
+        }
       } else {
         showToast(result.message || 'Lỗi cập nhật trạng thái đơn');
       }
@@ -754,98 +775,194 @@ export default function App() {
 
         {/* MAIN VIEW: CLIENT OR ADMIN */}
         {currentView === 'client' ? (
-          <main>
-          {/* Hero Section with Smart Search */}
-          <HeroSection
-            filters={filters}
-            setFilters={setFilters}
-            onSearch={() => {
-              setShowOnlyWishlist(false);
-              const el = document.getElementById('catalog-section');
-              if (el) el.scrollIntoView({ behavior: 'smooth' });
-            }}
-          />
-
-          {/* Filter Bar & Tour Catalog */}
-          <section id="catalog-section" className="container tours-grid-section">
-            {showOnlyWishlist && (
-              <div style={{
-                background: '#fff1f2',
-                border: '1px solid #fecdd3',
-                borderRadius: '12px',
-                padding: '12px 20px',
-                marginBottom: '18px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center'
-              }}>
-                <span style={{ color: '#e11d48', fontWeight: '600', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span>❤️</span> Đang xem danh sách yêu thích của bạn ({wishlist.length} tour)
-                </span>
-                <button
-                  className="btn btn-sm btn-outline"
-                  onClick={() => setShowOnlyWishlist(false)}
-                  style={{ fontSize: '13px', padding: '4px 14px', borderRadius: '8px' }}
-                >
-                  Xem tất cả tour
-                </button>
-              </div>
-            )}
-
-            <FilterBar
-              categories={categories}
-              selectedCategory={selectedCategory}
-              setSelectedCategory={(cat) => {
+          <main className="home-main-canvas">
+            {/* 1. Hero Banner Slider + Blue Marquee + 4-Col Trust Bar */}
+            <HeroSection
+              filters={filters}
+              setFilters={setFilters}
+              onSearch={() => {
                 setShowOnlyWishlist(false);
-                setSelectedCategory(cat);
+                const el = document.getElementById('catalog-section');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
-              keyword={keyword}
-              setKeyword={(kw) => {
-                setShowOnlyWishlist(false);
-                setKeyword(kw);
+              onScrollToCustomTour={() => {
+                const el = document.getElementById('custom-tour-section');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
-              sortBy={sortBy}
-              setSortBy={setSortBy}
-              totalResults={sortedTours.length}
             />
 
-            {/* Tour Cards Grid */}
-            {sortedTours.length > 0 ? (
-              <div className="tours-cards-grid">
-                {sortedTours.map((tour) => (
-                  <TourCard
-                    key={tour.id}
-                    tour={tour}
-                    onSelectTour={(t) => setActiveTourDetail(t)}
-                    onToggleWishlist={handleToggleWishlist}
-                    isWishlisted={wishlist.includes(tour.id)}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="no-tours-found glass-panel">
-                <h3>Không tìm thấy tour phù hợp</h3>
-                <p>Quý khách vui lòng thử điều chỉnh lại bộ lọc hoặc tìm kiếm từ khóa khác.</p>
-                <button
-                  className="btn btn-outline"
-                  onClick={() => {
-                    setKeyword('');
-                    setSelectedCategory('all');
-                    setFilters({
-                      departureCity: 'all',
-                      destinationCity: 'all',
-                      departureDate: '',
-                      priceRange: 'all'
-                    });
-                  }}
-                >
-                  Xóa toàn bộ bộ lọc
-                </button>
-              </div>
-            )}
-          </section>
-        </main>
-      ) : currentView === 'community' ? (
+            {/* 2. "Hôm nay bạn muốn đi đâu?" - 6 Destination Cards Grid */}
+            <DestinationGridSection
+              onSelectDestination={(destValue) => {
+                setShowOnlyWishlist(false);
+                setSelectedCategory('all');
+                setFilters((prev) => ({
+                  ...prev,
+                  destinationCity: destValue || 'all'
+                }));
+                const el = document.getElementById('catalog-section');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
+
+            {/* 3. "Tour & Combo hot tuần này" - Filter Tabs & 4-Col Tour Catalog */}
+            <section id="catalog-section" className="container home-catalog-section">
+              {showOnlyWishlist && (
+                <div className="home-wishlist-banner">
+                  <span>
+                    ❤️ Đang xem danh sách yêu thích của bạn ({wishlist.length} tour)
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    onClick={() => setShowOnlyWishlist(false)}
+                  >
+                    Xem tất cả tour
+                  </button>
+                </div>
+              )}
+
+              {durationFilter !== 'all' && !showOnlyWishlist && (
+                <div className="home-active-filter-banner">
+                  <span>
+                    ⏱️ Đang lọc theo quỹ thời gian:{' '}
+                    <strong>
+                      {durationFilter === 'short'
+                        ? '2 Ngày 1 Đêm'
+                        : durationFilter === 'medium'
+                        ? '3N2Đ – 4N3Đ'
+                        : 'Từ 5 Ngày trở lên'}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDurationFilter('all')}
+                  >
+                    Hiển thị tất cả thời lượng
+                  </button>
+                </div>
+              )}
+
+              {filters.destinationCity !== 'all' && !showOnlyWishlist && (
+                <div className="home-active-filter-banner">
+                  <span>
+                    📍 Đang lọc hành trình đi: <strong>{filters.destinationCity}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFilters((prev) => ({ ...prev, destinationCity: 'all' }))
+                    }
+                  >
+                    Hiển thị tất cả điểm đến
+                  </button>
+                </div>
+              )}
+
+              <FilterBar
+                categories={categories}
+                selectedCategory={selectedCategory}
+                setSelectedCategory={(cat) => {
+                  setShowOnlyWishlist(false);
+                  setSelectedCategory(cat);
+                }}
+                keyword={keyword}
+                setKeyword={(kw) => {
+                  setShowOnlyWishlist(false);
+                  setKeyword(kw);
+                }}
+                sortBy={sortBy}
+                setSortBy={setSortBy}
+                totalResults={sortedTours.length}
+              />
+
+              {/* Tour Cards Grid (4 Columns on Desktop) */}
+              {sortedTours.length > 0 ? (
+                <>
+                  <div className="home-tours-grid-4">
+                    {sortedTours.map((tour) => (
+                      <TourCard
+                        key={tour.id}
+                        tour={tour}
+                        onSelectTour={(t) => setActiveTourDetail(t)}
+                        onToggleWishlist={handleToggleWishlist}
+                        isWishlisted={wishlist.includes(tour.id)}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="home-catalog-more-wrap">
+                    <button
+                      type="button"
+                      className="home-btn-more-pill"
+                      onClick={() => {
+                        setKeyword('');
+                        setSelectedCategory('all');
+                        setDurationFilter('all');
+                        setShowOnlyWishlist(false);
+                        setFilters({
+                          departureCity: 'all',
+                          destinationCity: 'all',
+                          departureDate: '',
+                          priceRange: 'all'
+                        });
+                        showToast(`Đang hiển thị toàn bộ ${tours.length} hành trình đặc sắc!`);
+                      }}
+                    >
+                      <span>Xem tất cả hành trình ({tours.length} tour)</span>
+                      <span>→</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="no-tours-found glass-panel">
+                  <h3>Không tìm thấy tour phù hợp</h3>
+                  <p>Quý khách vui lòng thử điều chỉnh lại bộ lọc hoặc tìm kiếm từ khóa khác.</p>
+                  <button
+                    className="btn btn-outline"
+                    onClick={() => {
+                      setKeyword('');
+                      setSelectedCategory('all');
+                      setDurationFilter('all');
+                      setFilters({
+                        departureCity: 'all',
+                        destinationCity: 'all',
+                        departureDate: '',
+                        priceRange: 'all'
+                      });
+                    }}
+                  >
+                    Xóa toàn bộ bộ lọc
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {/* 4. Các phân khu tiếp theo trên Trang chủ: Brand Story, Đối tác, Quỹ thời gian, Tour đoàn, Promo nhóm, FAQ, Nhật ký & Newsletter */}
+            <LowerHomepageSections
+              onExploreCatalog={() => {
+                const el = document.getElementById('catalog-section');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
+              }}
+              onSelectDuration={(dur) => {
+                setShowOnlyWishlist(false);
+                setDurationFilter(dur || 'all');
+                const el = document.getElementById('catalog-section');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
+              }}
+              onOpenCommunity={() => {
+                setCurrentView('community');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onQuoteSubmitted={() => {
+                const uid = authUser?.userId || authUser?.id;
+                if (uid) loadNotifications(uid);
+              }}
+              authUser={authUser}
+              showToast={showToast}
+            />
+          </main>
+        ) : currentView === 'community' ? (
         /* TRAVEL COMMUNITY & UGC STORIES VIEW */
         <main>
           <CommunitySection
@@ -944,7 +1061,10 @@ export default function App() {
       </footer>
 
       {/* Floating AI Chatbot Advisor */}
-      <ChatbotWidget />
+      <ChatbotWidget
+        tours={tours}
+        onSelectTour={(tour) => setActiveTourDetail(tour)}
+      />
 
       {/* MODALS */}
       {/* 1. Tour Detail Modal */}
@@ -966,12 +1086,22 @@ export default function App() {
         />
       )}
 
-      {/* 3. Electronic Ticket Modal */}
+      {/* 3. Electronic Ticket & VietQR Payment Verification Modal */}
       {viewingTicket && (
         <TicketModal
           booking={viewingTicket}
           onClose={() => setViewingTicket(null)}
           onOpenMyTrips={() => setShowMyTrips(true)}
+          onBookingUpdated={(updatedBk) => {
+            setViewingTicket(updatedBk);
+            setBookings((prev) =>
+              prev.map((b) =>
+                b.bookingCode === updatedBk.bookingCode || b.id === updatedBk.id
+                  ? updatedBk
+                  : b
+              )
+            );
+          }}
         />
       )}
 

@@ -7,13 +7,21 @@ const API = (() => {
   return base ? `${base}/api/auth` : '/api/auth';
 })();
 
+async function authFetch(path, options) {
+  const res = await fetch(`${API}${path}`, options);
+  if (res.status === 502 || res.status === 504) {
+    return fetch(`http://127.0.0.1:5000/api/auth${path}`, options);
+  }
+  return res;
+}
+
 // ─── View enum ────────────────────────────────────────────────────────────────
 const VIEW = { LOGIN: 'login', REGISTER: 'register', FORGOT: 'forgot', RESET: 'reset', DONE: 'done' };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function validatePw(pw) {
-  return typeof pw === 'string' && pw.length >= 8 && /[a-zA-Z]/.test(pw) && /[0-9]/.test(pw);
+  return typeof pw === 'string' && pw.trim().length >= 6;
 }
 
 async function readApiResponse(response) {
@@ -89,7 +97,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
     if (!form.email || !form.password) return setError('Vui lòng nhập email và mật khẩu');
     setLoading(true); setError('');
     try {
-      const r = await fetch(`${API}/login`, {
+      const r = await authFetch('/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: form.email, password: form.password })
@@ -116,7 +124,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
     if (form.password !== form.confirmPassword) return setError('Mật khẩu xác nhận không khớp');
     setLoading(true); setError('');
     try {
-      const r = await fetch(`${API}/register`, {
+      const r = await authFetch('/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fullName: form.fullName, email: form.email, password: form.password })
@@ -140,7 +148,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
     if (!emailRe.test(form.email)) return setError('Email không đúng định dạng');
     setLoading(true); setError(''); setSuccess('');
     try {
-      const r = await fetch(`${API}/forgot-password`, {
+      const r = await authFetch('/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: form.email })
@@ -163,7 +171,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
     if (form.newPassword !== form.confirmNew) return setError('Mật khẩu xác nhận không khớp');
     setLoading(true); setError('');
     try {
-      const r = await fetch(`${API}/reset-password`, {
+      const r = await authFetch('/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: form.token, email: form.email, newPassword: form.newPassword })

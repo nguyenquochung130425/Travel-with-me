@@ -6,7 +6,11 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js"
+    "dev": "node --watch src/index.js",
+    "migrate:week7": "node sql/005_run_migration.js",
+    "setup:all": "node sql/setup_all.js",
+    "test:week7": "node test_week7_operations.js",
+    "test:rbac": "node test_payment_and_rbac.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
