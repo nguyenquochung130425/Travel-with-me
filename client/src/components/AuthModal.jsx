@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Mail, Lock, User, Eye, EyeOff, Loader2, CheckCircle, ArrowLeft } from 'lucide-react';
 import './AuthModal.css';
 
@@ -39,7 +39,7 @@ async function readApiResponse(response) {
 }
 
 // ─── Shared Sub-components (defined outside to avoid re-mounting on keystrokes) ─
-function Field({ icon: Icon, type = 'text', placeholder, value, onChange, right }) {
+function Field({ icon: Icon, type = 'text', placeholder, value, onChange, right, autoComplete = 'on' }) {
   return (
     <div className="auth-field">
       {Icon && <Icon size={16} className="auth-field-icon" />}
@@ -49,7 +49,7 @@ function Field({ icon: Icon, type = 'text', placeholder, value, onChange, right 
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="auth-field-input"
-        autoComplete="off"
+        autoComplete={autoComplete}
       />
       {right}
     </div>
@@ -86,6 +86,15 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
     newPassword: '', confirmNew: '', token: ''
   });
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const set = (k, v) => { setForm((p) => ({ ...p, [k]: v })); setError(''); };
@@ -120,7 +129,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
     e.preventDefault();
     if (!form.fullName.trim()) return setError('Vui lòng nhập họ và tên');
     if (!emailRe.test(form.email)) return setError('Email không đúng định dạng');
-    if (!validatePw(form.password)) return setError('Mật khẩu tối thiểu 8 ký tự, phải có cả chữ và số');
+    if (!validatePw(form.password)) return setError('Mật khẩu tối thiểu 6 ký tự');
     if (form.password !== form.confirmPassword) return setError('Mật khẩu xác nhận không khớp');
     setLoading(true); setError('');
     try {
@@ -167,7 +176,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
   async function handleReset(e) {
     e.preventDefault();
     if (!form.token.trim()) return setError('Vui lòng nhập mã token từ email');
-    if (!validatePw(form.newPassword)) return setError('Mật khẩu mới tối thiểu 8 ký tự, phải có cả chữ và số');
+    if (!validatePw(form.newPassword)) return setError('Mật khẩu mới tối thiểu 6 ký tự');
     if (form.newPassword !== form.confirmNew) return setError('Mật khẩu xác nhận không khớp');
     setLoading(true); setError('');
     try {
@@ -202,8 +211,8 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
               <p className="auth-subtitle">Đăng nhập để khám phá hành trình của bạn</p>
             </div>
             <div className="auth-fields">
-              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu" value={form.password} onChange={(v) => set('password', v)} right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
+              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu" value={form.password} onChange={(v) => set('password', v)} autoComplete="current-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
             </div>
             {error && <p className="auth-error">{error}</p>}
             <button type="button" className="auth-link auth-forgot-link" onClick={() => resetState(VIEW.FORGOT)}>
@@ -211,7 +220,11 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
             </button>
             <BtnPrimary loading={loading}>Đăng nhập</BtnPrimary>
             <div className="auth-divider"><span>hoặc</span></div>
-            <button type="button" className="auth-btn-oauth google" onClick={() => alert('OAuth Google sẽ được cấu hình với Google Cloud Console')}>
+            <button
+              type="button"
+              className="auth-btn-oauth google"
+              onClick={() => setError('Tính năng Đăng nhập nhanh qua Google sẽ khả dụng khi cấu hình Google OAuth Client ID. Vui lòng đăng nhập bằng Email và mật khẩu.')}
+            >
               <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" width={18} />
               Đăng nhập với Google
             </button>
@@ -231,10 +244,10 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
               <p className="auth-subtitle">Nhận Elo khởi điểm 1000 và khám phá hành trình</p>
             </div>
             <div className="auth-fields">
-              <Field icon={User} placeholder="Họ và tên đầy đủ" value={form.fullName} onChange={(v) => set('fullName', v)} />
-              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu (min 8 ký tự, có chữ & số)" value={form.password} onChange={(v) => set('password', v)} right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Xác nhận mật khẩu" value={form.confirmPassword} onChange={(v) => set('confirmPassword', v)} />
+              <Field icon={User} placeholder="Họ và tên đầy đủ" value={form.fullName} onChange={(v) => set('fullName', v)} autoComplete="name" />
+              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu (tối thiểu 6 ký tự)" value={form.password} onChange={(v) => set('password', v)} autoComplete="new-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Xác nhận mật khẩu" value={form.confirmPassword} onChange={(v) => set('confirmPassword', v)} autoComplete="new-password" />
             </div>
             {error && <p className="auth-error">{error}</p>}
             <BtnPrimary loading={loading}>Đăng ký tài khoản</BtnPrimary>
@@ -283,10 +296,10 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
               <p className="auth-subtitle">Nhập token từ email và mật khẩu mới của bạn</p>
             </div>
             <div className="auth-fields">
-              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} />
-              <Field icon={Lock} placeholder="Token từ email (dán vào đây)" value={form.token} onChange={(v) => set('token', v)} />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu mới (min 8 ký tự, có chữ & số)" value={form.newPassword} onChange={(v) => set('newPassword', v)} right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Xác nhận mật khẩu mới" value={form.confirmNew} onChange={(v) => set('confirmNew', v)} />
+              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
+              <Field icon={Lock} placeholder="Token từ email (dán vào đây)" value={form.token} onChange={(v) => set('token', v)} autoComplete="off" />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu mới (tối thiểu 6 ký tự)" value={form.newPassword} onChange={(v) => set('newPassword', v)} autoComplete="new-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Xác nhận mật khẩu mới" value={form.confirmNew} onChange={(v) => set('confirmNew', v)} autoComplete="new-password" />
             </div>
             {error && <p className="auth-error">{error}</p>}
             <BtnPrimary loading={loading}>Đặt lại mật khẩu</BtnPrimary>

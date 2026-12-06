@@ -10,6 +10,7 @@
     "migrate:week7": "node sql/005_run_migration.js",
     "setup:all": "node sql/setup_all.js",
     "test:week7": "node test_week7_operations.js",
+    "test:week8": "node test_week8_optimization.js",
     "test:rbac": "node test_payment_and_rbac.js"
   },
   "dependencies": {

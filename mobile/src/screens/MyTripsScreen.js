@@ -114,6 +114,32 @@ export function MyTripsScreen({
     setSelectedPhotos([PRESET_REVIEW_PHOTOS[0]]);
   };
 
+  const handleCancelBooking = (booking) => {
+    const code = booking.bookingCode || booking.id;
+    Alert.alert(
+      'Xác nhận hủy vé',
+      `Bạn chắc chắn muốn hủy đơn #${code}?\nHệ thống sẽ tự động tính tỷ lệ hoàn tiền theo số ngày trước khởi hành và hoàn trả chỗ trống.`,
+      [
+        { text: 'Giữ lại vé', style: 'cancel' },
+        {
+          text: 'Hủy vé ngay',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await apiRequest(`/api/bookings/${encodeURIComponent(code)}/cancel`, {
+              method: 'POST'
+            });
+            if (res.ok && res.data?.success) {
+              Alert.alert('Đã hủy vé', res.data.message || 'Yêu cầu hoàn hủy đã được ghi nhận.');
+              onRefreshBookings && onRefreshBookings();
+            } else {
+              Alert.alert('Không thể hủy vé', res.data?.message || 'Vui lòng thử lại sau.');
+            }
+          }
+        }
+      ]
+    );
+  };
+
   const handleSubmitReview = async () => {
     if (!reviewTarget) return;
     if (!comment.trim()) {
@@ -263,6 +289,24 @@ export function MyTripsScreen({
             <Ionicons name="star" size={15} color="#FFFFFF" />
             <Text style={styles.reviewBtnText}>{t('writeReview')}</Text>
           </TouchableOpacity>
+
+          {(['CONFIRMED', 'PAID', 'PENDING_PAYMENT'].includes((item.status || '').toUpperCase())) && (
+            <TouchableOpacity
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 10,
+                borderRadius: 10,
+                backgroundColor: '#FFF1F2',
+                borderWidth: 1,
+                borderColor: '#FECDD3',
+                justifyContent: 'center',
+                alignItems: 'center'
+              }}
+              onPress={() => handleCancelBooking(item)}
+            >
+              <Ionicons name="close-circle-outline" size={16} color="#BE123C" />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Send, Bot, Sparkles, MapPin, Clock, ArrowRight, QrCode } from 'lucide-react';
+import { X, Send, Bot, Sparkles, MapPin, Clock, ArrowRight } from 'lucide-react';
 
 function getMinPrice(tour) {
   if (Array.isArray(tour?.schedules) && tour.schedules.length > 0) {
@@ -7,6 +7,14 @@ function getMinPrice(tour) {
     if (prices.length > 0) return Math.min(...prices);
   }
   return Number(tour?.adultPrice || 0);
+}
+
+function getAvailableSeats(tour) {
+  if (!Array.isArray(tour?.schedules) || tour.schedules.length === 0) return 0;
+  return tour.schedules.reduce((max, s) => {
+    const avail = Math.max(0, Number(s.maxCapacity || 0) - Number(s.bookedSlots || 0));
+    return Math.max(max, avail);
+  }, 0);
 }
 
 function normalizeText(str) {
@@ -18,18 +26,25 @@ function normalizeText(str) {
     .trim();
 }
 
-export function ChatbotWidget({ tours = [], onSelectTour }) {
+export function ChatbotWidget({ tours = [], bookings = [], onSelectTour }) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: 1,
       sender: 'bot',
-      text: `Xin chào quý khách! Tôi là Trợ lý Du Lịch AI (Dữ liệu ${tours.length || 40} tour toàn quốc).\nBạn có thể hỏi tôi theo quỹ thời gian (2N1Đ, 3N2Đ–4N3Đ, 5+ ngày), ngân sách (dưới 3 triệu, 3–6 triệu, 5 sao), điểm đến hoặc nhập mã đơn TWM-... để kiểm tra thanh toán VietQR!`
+      isWelcome: true,
+      text: ''
     }
   ]);
   const [inputVal, setInputVal] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef(null);
+  const msgCounterRef = useRef(2);
+
+  const nextMsgId = () => {
+    msgCounterRef.current += 1;
+    return msgCounterRef.current;
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -77,7 +92,7 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
       reasons.push('nghỉ dưỡng cao cấp / 5 sao');
     }
 
-    // 3. Lọc theo địa danh / từ khóa đặc trưng
+    // 3. Lọc theo địa danh / chủ đề
     const destKeywords = [
       'ha long', 'lan ha', 'ninh binh', 'moc chau', 'ta xua', 'pu luong', 'mai chau',
       'tam dao', 'yen tu', 'cu lao cham', 'ta dung', 'can tho', 'chau doc', 'tay ninh',
@@ -105,7 +120,6 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
       }
     }
 
-    // Nếu người dùng hỏi chung chung về gợi ý tour nhưng chưa khớp filter cụ thể -> lấy top rating
     if (reasons.length === 0) {
       const words = norm.split(/\s+/).filter((w) => w.length >= 3 && !['tour', 'cho', 'toi', 'muon', 'di', 'gia', 'bao', 'nhieu', 'goi'].includes(w));
       if (words.length > 0) {
@@ -126,7 +140,13 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
       }
     }
 
-    pool.sort((a, b) => (b.ratingAverage || 5) - (a.ratingAverage || 5) || (b.reviewCount || 0) - (a.reviewCount || 0));
+    // Ưu tiên tour còn chỗ trống, sau đó mới tới rating & số đánh giá
+    pool.sort((a, b) => {
+      const availA = getAvailableSeats(a) > 0 ? 1 : 0;
+      const availB = getAvailableSeats(b) > 0 ? 1 : 0;
+      if (availB !== availA) return availB - availA;
+      return (b.ratingAverage || 5) - (a.ratingAverage || 5) || (b.reviewCount || 0) - (a.reviewCount || 0);
+    });
     return { matchedTours: pool.slice(0, 3), reasons };
   };
 
@@ -135,7 +155,7 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
     if (!textToSend.trim()) return;
 
     const userMsg = {
-      id: Date.now(),
+      id: nextMsgId(),
       sender: 'user',
       text: textToSend
     };
@@ -147,7 +167,7 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
     const trimmed = textToSend.trim();
     const norm = normalizeText(trimmed);
 
-    // 1. Kiểm tra tra cứu mã đơn TWM-YYYYMMDD-XXXX
+    // 1. Tra cứu mã đơn TWM-YYYYMMDD-XXXX
     const bookingCodeMatch = trimmed.match(/TWM-\d{8}-\d{3,6}/i);
     if (bookingCodeMatch) {
       const code = bookingCodeMatch[0].toUpperCase();
@@ -163,12 +183,12 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
           const reply = isPaid
             ? `✅ Đơn hàng **${code}** (${d.booking?.tourTitle || 'Tour Travel With Me'}) đã thanh toán ĐỦ ${Number(d.booking?.finalAmount || 0).toLocaleString('vi-VN')} đ!\n• Trạng thái: ${d.bookingStatus}\n• Mã vé điện tử QR: ${d.qrCodeToken}`
             : `⏳ Đơn hàng **${code}** (${d.booking?.tourTitle || 'Tour Travel With Me'})\n• Trạng thái đơn: ${d.bookingStatus} | Thanh toán: ${d.paymentStatus}\n• Số tiền cần chuyển: ${Number(d.vietqrPayment?.expectedAmount || 0).toLocaleString('vi-VN')} đ\n• Ngân hàng: MBBank - STK: 0912345678\n• Nội dung CK bắt buộc: TWMPAY ${code}`;
-          setMessages((prev) => [...prev, { id: Date.now() + 1, sender: 'bot', text: reply }]);
+          setMessages((prev) => [...prev, { id: nextMsgId(), sender: 'bot', text: reply }]);
         } else {
           setMessages((prev) => [
             ...prev,
             {
-              id: Date.now() + 1,
+              id: nextMsgId(),
               sender: 'bot',
               text: json.message || `Không tìm thấy thông tin cho mã đơn ${code} hoặc bạn cần đăng nhập đúng tài khoản chủ đơn.`
             }
@@ -177,7 +197,7 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
       } catch {
         setMessages((prev) => [
           ...prev,
-          { id: Date.now() + 1, sender: 'bot', text: `Không thể tra cứu mã đơn ${code} lúc này. Vui lòng thử lại sau!` }
+          { id: nextMsgId(), sender: 'bot', text: `Không thể tra cứu mã đơn ${code} lúc này. Vui lòng thử lại sau!` }
         ]);
       } finally {
         setIsTyping(false);
@@ -185,12 +205,21 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
       return;
     }
 
-    // 2. Tư vấn chính sách / mã giảm giá / thanh toán VietQR + gợi ý 40 tour
+    // 2. Tra cứu nhanh đơn cá nhân hoặc tư vấn
     setTimeout(() => {
       let botReply = '';
       let recommendedTours = [];
 
-      if (norm.includes('huy') || norm.includes('hoan tien') || norm.includes('chinh sach')) {
+      if ((norm.includes('don') || norm.includes('ve') || norm.includes('chuyen di')) && norm.includes('cua toi')) {
+        if (bookings.length === 0) {
+          botReply = 'Bạn hiện chưa có đơn đặt tour nào trong tài khoản đang đăng nhập (hoặc bạn cần đăng nhập trước để xem danh sách chuyến đi).';
+        } else {
+          const lines = bookings.slice(0, 3).map(
+            (b) => `• ${b.bookingCode}: ${b.tourTitle} (${b.status} • ${b.paymentStatus})`
+          );
+          botReply = `Bạn đang có ${bookings.length} đơn đặt tour:\n${lines.join('\n')}\nHãy nhập mã đơn TWM-... nếu muốn xem chi tiết VietQR hoặc mở "Chuyến Đi Của Tôi" trên thanh menu nhé!`;
+        }
+      } else if (norm.includes('huy') || norm.includes('hoan tien') || norm.includes('chinh sach')) {
         botReply =
           'Chính sách hoàn tiền minh bạch của Travel With Me:\n• Hủy trước 15 ngày: Hoàn 100% tiền vé.\n• Hủy 7 – 14 ngày: Hoàn 70% tiền vé.\n• Hủy 3 – 6 ngày: Hoàn 50% tiền vé.\n• Dưới 3 ngày: Không hoàn phí theo quy định dịch vụ.';
       } else if (norm.includes('ma') && (norm.includes('giam') || norm.includes('coupon') || norm.includes('uu dai') || norm.includes('voucher'))) {
@@ -203,7 +232,7 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
         const { matchedTours, reasons } = matchToursFromQuery(trimmed);
         if (matchedTours.length > 0) {
           recommendedTours = matchedTours;
-          botReply = `Dựa trên ${reasons.join(', ')}, tôi đề xuất cho bạn ${matchedTours.length} hành trình phù hợp nhất từ bộ ${tours.length || 40} tour của hệ thống (bấm vào thẻ để xem lịch trình & đặt ngay):`;
+          botReply = `Dựa trên ${reasons.join(', ')}, tôi đề xuất cho bạn ${matchedTours.length} hành trình phù hợp nhất từ bộ ${tours.length || 40} tour của hệ thống (ưu tiên lịch còn chỗ):`;
         } else {
           botReply = `Travel With Me hiện có ${tours.length || 40} tour khắp Bắc – Trung – Nam! Bạn hãy thử hỏi:\n• "Tour 2N1Đ cuối tuần" / "Tour 3N2Đ – 4N3Đ" / "Tour 5 ngày"\n• "Tour dưới 3 triệu" / "Tour cao cấp 5 sao"\n• Hoặc nhập tên điểm đến (Hạ Long, Sa Pa, Phú Quốc, Đà Nẵng, Hà Giang, Côn Đảo...) hoặc mã đơn TWM-...`;
         }
@@ -212,23 +241,27 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
       setMessages((prev) => [
         ...prev,
         {
-          id: Date.now() + 1,
+          id: nextMsgId(),
           sender: 'bot',
           text: botReply,
           tours: recommendedTours
         }
       ]);
       setIsTyping(false);
-    }, 350);
+    }, 300);
   };
+
+  const welcomeText = `Xin chào quý khách! Tôi là Trợ lý Du Lịch AI (Dữ liệu ${tours.length || 40} tour toàn quốc).\nBạn có thể hỏi tôi theo quỹ thời gian (2N1Đ, 3N2Đ–4N3Đ, 5+ ngày), ngân sách (dưới 3 triệu, 3–6 triệu, 5 sao), điểm đến hoặc nhập mã đơn TWM-... để kiểm tra thanh toán VietQR!`;
 
   return (
     <div className="chatbot-widget-container">
       {!isOpen && (
         <button
+          type="button"
           className="chatbot-fab-btn animate-glow"
           onClick={() => setIsOpen(true)}
           title="Trò chuyện với AI tư vấn 40+ tour & tra cứu VietQR"
+          aria-label="Mở trợ lý AI tư vấn tour"
         >
           <Bot size={26} />
           <span className="fab-online-dot"></span>
@@ -248,57 +281,65 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
               </div>
             </div>
 
-            <button className="btn-close-chat" onClick={() => setIsOpen(false)}>
+            <button type="button" className="btn-close-chat" onClick={() => setIsOpen(false)} aria-label="Đóng chat">
               <X size={18} />
             </button>
           </div>
 
           <div className="chatbot-messages-box">
-            {messages.map((m) => (
-              <div key={m.id} className={`chat-message-row ${m.sender === 'user' ? 'user-row' : 'bot-row'}`}>
-                {m.sender === 'bot' && (
-                  <div className="chat-avatar-small">
-                    <Bot size={14} />
-                  </div>
-                )}
-                <div style={{ maxWidth: '84%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div className={`chat-bubble ${m.sender === 'user' ? 'user-bubble' : 'bot-bubble'}`}>
-                    {m.text.split('\n').map((line, i) => (
-                      <p key={i}>{line}</p>
-                    ))}
-                  </div>
-
-                  {Array.isArray(m.tours) && m.tours.length > 0 && (
-                    <div className="chatbot-tour-recs">
-                      {m.tours.map((t) => {
-                        const price = getMinPrice(t);
-                        return (
-                          <div key={t.id} className="chatbot-tour-card">
-                            <div className="chatbot-tour-card-title">{t.title}</div>
-                            <div className="chatbot-tour-card-meta">
-                              <span><MapPin size={11} /> {t.destinationCity}</span>
-                              <span><Clock size={11} /> {t.durationDays}N{t.durationNights}Đ</span>
-                              <strong>{price.toLocaleString('vi-VN')} đ</strong>
-                            </div>
-                            {onSelectTour && (
-                              <button
-                                type="button"
-                                className="chatbot-tour-open-btn"
-                                onClick={() => onSelectTour(t)}
-                              >
-                                <Sparkles size={12} />
-                                <span>Xem chi tiết & Đặt ngay</span>
-                                <ArrowRight size={12} />
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
+            {messages.map((m) => {
+              const displayText = m.isWelcome ? welcomeText : m.text;
+              return (
+                <div key={m.id} className={`chat-message-row ${m.sender === 'user' ? 'user-row' : 'bot-row'}`}>
+                  {m.sender === 'bot' && (
+                    <div className="chat-avatar-small">
+                      <Bot size={14} />
                     </div>
                   )}
+                  <div style={{ maxWidth: '84%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div className={`chat-bubble ${m.sender === 'user' ? 'user-bubble' : 'bot-bubble'}`}>
+                      {displayText.split('\n').map((line, i) => (
+                        <p key={i}>{line}</p>
+                      ))}
+                    </div>
+
+                    {Array.isArray(m.tours) && m.tours.length > 0 && (
+                      <div className="chatbot-tour-recs">
+                        {m.tours.map((t) => {
+                          const price = getMinPrice(t);
+                          const seatsLeft = getAvailableSeats(t);
+                          return (
+                            <div key={t.id} className="chatbot-tour-card">
+                              <div className="chatbot-tour-card-title">{t.title}</div>
+                              <div className="chatbot-tour-card-meta">
+                                <span><MapPin size={11} /> {t.destinationCity}</span>
+                                <span><Clock size={11} /> {t.durationDays}N{t.durationNights}Đ</span>
+                                <span>{seatsLeft > 0 ? `Còn ${seatsLeft} chỗ` : 'Liên hệ'}</span>
+                                <strong>{price.toLocaleString('vi-VN')} đ</strong>
+                              </div>
+                              {onSelectTour && (
+                                <button
+                                  type="button"
+                                  className="chatbot-tour-open-btn"
+                                  onClick={() => {
+                                    setIsOpen(false);
+                                    onSelectTour(t);
+                                  }}
+                                >
+                                  <Sparkles size={12} />
+                                  <span>Xem chi tiết & Đặt ngay</span>
+                                  <ArrowRight size={12} />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             {isTyping && (
               <div className="chat-message-row bot-row">
                 <div className="chat-avatar-small"><Bot size={14} /></div>
@@ -311,6 +352,7 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
           <div className="quick-suggestions-row">
             {quickQuestions.map((q, idx) => (
               <button
+                type="button"
                 key={idx}
                 className="suggestion-chip"
                 onClick={() => handleSend(q)}
@@ -333,7 +375,7 @@ export function ChatbotWidget({ tours = [], onSelectTour }) {
               value={inputVal}
               onChange={(e) => setInputVal(e.target.value)}
             />
-            <button type="submit" className="btn-send-chat" disabled={!inputVal.trim() || isTyping}>
+            <button type="submit" className="btn-send-chat" disabled={!inputVal.trim() || isTyping} aria-label="Gửi tin nhắn">
               <Send size={16} />
             </button>
           </form>

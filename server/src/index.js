@@ -1,14 +1,13 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import { rateLimit } from 'express-rate-limit';
 import { getDbPool, sql } from './db.js';
 import authRouter, {
   optionalAuth,
   requireAuth,
   requireStaffOrAdmin,
-  requireAdmin,
-  makeJwt,
-  RBAC_MATRIX
+  requireAdmin
 } from './auth.js';
 import { cache, cacheMiddleware } from './cache.js';
 import { writeAuditLog, readAuditLogs } from './audit.js';
@@ -16,17 +15,54 @@ import {
   mockCategories,
   mockTours,
   mockCoupons,
-  mockUserBookings,
   mockReviews
 } from './mockData.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json());
+// Security headers & CORS allowlist
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin not allowed by CORS'));
+    },
+    credentials: true
+  })
+);
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  next();
+});
+app.use(express.json({ limit: '2mb' }));
+
+// Rate limit nhẹ cho Auth để ngăn brute-force nhưng vẫn thoải mái cho kiểm thử & thao tác thường
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 150,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Quá nhiều yêu cầu xác thực, vui lòng thử lại sau ít phút.' }
+});
 
 // ── Authentication (register, login, forgot/reset password) ──
+app.use('/api/auth/login', authRateLimiter);
+app.use('/api/auth/register', authRateLimiter);
+app.use('/api/auth/forgot-password', authRateLimiter);
 app.use('/api/auth', authRouter);
 
 // In-memory data store for live state changes
@@ -519,13 +555,13 @@ export function mapDbBookingRow(row) {
 }
 
 // Helper cập nhật giữ chỗ & hoàn trả chỗ trống đồng bộ giữa SQL Server và bộ nhớ đệm
-async function reserveScheduleSlots(pool, scheduleId, seatsNeeded) {
+async function reserveScheduleSlots(poolOrTx, scheduleId, seatsNeeded) {
   const seats = Math.max(0, Number(seatsNeeded) || 0);
   if (!seats) return { ok: true };
   const cleanId = scheduleId ? Number(String(scheduleId).replace(/\D/g, '')) : NaN;
-  if (!pool || !Number.isInteger(cleanId) || cleanId <= 0) return { ok: true };
+  if (!poolOrTx || !Number.isInteger(cleanId) || cleanId <= 0) return { ok: true };
 
-  const checkRes = await pool.request()
+  const checkRes = await new sql.Request(poolOrTx)
     .input('scheduleId', sql.BigInt, cleanId)
     .query('SELECT schedule_id, max_capacity, booked_slots, hold_slots FROM dbo.tour_schedules WHERE schedule_id = @scheduleId;');
   if (checkRes.recordset.length === 0) return { ok: true };
@@ -540,7 +576,7 @@ async function reserveScheduleSlots(pool, scheduleId, seatsNeeded) {
     };
   }
 
-  const upd = await pool.request()
+  const upd = await new sql.Request(poolOrTx)
     .input('scheduleId', sql.BigInt, cleanId)
     .input('seats', sql.Int, seats)
     .query(`
@@ -984,19 +1020,331 @@ app.get('/api/tours/:id', async (req, res) => {
   });
 });
 
-// 4. Kiểm tra mã giảm giá (Coupon validation)
-app.post('/api/coupons/validate', (req, res) => {
+// 4. Quản lý & Kiểm tra mã giảm giá (SQL Server dbo.coupons + fallback)
+function buildCouponDescription(row) {
+  const type = String(row.discount_type || row.discountType || 'PERCENTAGE').toUpperCase();
+  const val = Number(row.discount_value ?? row.discountValue ?? 0);
+  const minOrd = Number(row.min_order_amount ?? row.minOrder ?? 0);
+  const maxDisc = Number(row.max_discount_amount ?? row.maxDiscount ?? 0);
+  if (row.description) return row.description;
+  const base = type === 'PERCENTAGE' ? `Giảm ${val}%` : `Giảm ${val.toLocaleString('vi-VN')} đ`;
+  const cap = type === 'PERCENTAGE' && maxDisc > 0 ? ` (Tối đa ${maxDisc.toLocaleString('vi-VN')} đ)` : '';
+  const minText = minOrd > 0 ? ` cho đơn từ ${minOrd.toLocaleString('vi-VN')} đ` : '';
+  return `${base}${cap}${minText}`;
+}
+
+function formatCouponRow(row) {
+  const memMatch = couponsData.find((c) => c.code.toUpperCase() === String(row.code || '').toUpperCase());
+  return {
+    couponId: row.coupon_id,
+    code: String(row.code || '').toUpperCase(),
+    description: memMatch?.description || buildCouponDescription(row),
+    discountType: row.discount_type,
+    discountValue: Number(row.discount_value || 0),
+    minOrder: Number(row.min_order_amount || 0),
+    maxDiscount: row.max_discount_amount !== null && row.max_discount_amount !== undefined ? Number(row.max_discount_amount) : null,
+    usageLimit: Number(row.usage_limit || 100),
+    usedCount: Number(row.used_count || 0),
+    startDate: row.start_date ? new Date(row.start_date).toISOString().slice(0, 10) : null,
+    endDate: row.end_date ? new Date(row.end_date).toISOString().slice(0, 10) : null,
+    isActive: Boolean(row.is_active)
+  };
+}
+
+async function ensureSqlCoupons(pool) {
+  const existing = await pool.request().query('SELECT COUNT(*) AS cnt FROM dbo.coupons;');
+  if (Number(existing.recordset[0]?.cnt || 0) === 0) {
+    for (const c of mockCoupons) {
+      await pool.request()
+        .input('code', sql.VarChar(50), c.code.toUpperCase())
+        .input('discountType', sql.VarChar(20), c.discountType)
+        .input('discountValue', sql.Decimal(18, 2), Number(c.discountValue))
+        .input('minOrder', sql.Decimal(18, 2), Number(c.minOrder || 0))
+        .input('maxDiscount', sql.Decimal(18, 2), c.maxDiscount != null ? Number(c.maxDiscount) : null)
+        .input('usageLimit', sql.Int, Number(c.usageLimit || 200))
+        .input('usedCount', sql.Int, Number(c.usedCount || 0))
+        .input('startDate', sql.DateTime2, new Date(c.startDate || '2026-01-01'))
+        .input('endDate', sql.DateTime2, new Date(c.endDate || '2027-12-31'))
+        .input('isActive', sql.Bit, c.isActive !== false ? 1 : 0)
+        .query(`
+          IF NOT EXISTS (SELECT 1 FROM dbo.coupons WHERE UPPER(code) = @code)
+          INSERT INTO dbo.coupons (code, discount_type, discount_value, min_order_amount, max_discount_amount, usage_limit, used_count, start_date, end_date, is_active)
+          VALUES (@code, @discountType, @discountValue, @minOrder, @maxDiscount, @usageLimit, @usedCount, @startDate, @endDate, @isActive);
+        `).catch(() => {});
+    }
+  }
+}
+
+async function resolveCoupon(code) {
+  const normalizedCode = String(code || '').toUpperCase().trim();
+  if (!normalizedCode) return null;
+  try {
+    const pool = await getDbPool();
+    if (pool) {
+      await ensureSqlCoupons(pool);
+      const res = await pool.request()
+        .input('code', sql.VarChar(50), normalizedCode)
+        .query('SELECT TOP 1 * FROM dbo.coupons WHERE UPPER(code) = @code;');
+      if (res.recordset.length > 0) {
+        return { coupon: formatCouponRow(res.recordset[0]), fromSql: true };
+      }
+    }
+  } catch (err) {
+    console.warn('[resolveCoupon SQL fallback]:', err.message);
+  }
+  const mem = couponsData.find((c) => c.code.toUpperCase() === normalizedCode);
+  return mem ? { coupon: mem, fromSql: false } : null;
+}
+
+app.get('/api/coupons', cacheMiddleware(60, 'coupons'), async (req, res) => {
+  try {
+    const pool = await getDbPool();
+    if (pool) {
+      await ensureSqlCoupons(pool);
+      const result = await pool.request().query('SELECT * FROM dbo.coupons WHERE is_active = 1 ORDER BY coupon_id DESC;');
+      return res.json({ success: true, data: result.recordset.map(formatCouponRow) });
+    }
+  } catch (err) {
+    console.warn('[GET /api/coupons]:', err.message);
+  }
+  res.json({ success: true, data: couponsData.filter((c) => c.isActive) });
+});
+
+app.get('/api/admin/coupons', requireStaffOrAdmin, async (req, res) => {
+  try {
+    const pool = await getDbPool();
+    if (pool) {
+      await ensureSqlCoupons(pool);
+      const result = await pool.request().query('SELECT * FROM dbo.coupons ORDER BY coupon_id DESC;');
+      return res.json({ success: true, data: result.recordset.map(formatCouponRow) });
+    }
+  } catch (err) {
+    console.error('[GET /api/admin/coupons]:', err.message);
+  }
+  res.json({ success: true, data: couponsData });
+});
+
+app.post('/api/admin/coupons', requireAdmin, async (req, res) => {
+  const {
+    code,
+    discountType = 'PERCENTAGE',
+    discountValue,
+    minOrder = 0,
+    maxDiscount = null,
+    usageLimit = 200,
+    startDate = new Date().toISOString().slice(0, 10),
+    endDate = '2027-12-31',
+    isActive = true
+  } = req.body || {};
+
+  const cleanCode = String(code || '').toUpperCase().trim();
+  const numericValue = Number(discountValue);
+  if (!cleanCode || !/^[A-Z0-9_-]{3,40}$/.test(cleanCode) || !Number.isFinite(numericValue) || numericValue <= 0) {
+    return res.status(400).json({ success: false, message: 'Mã coupon (chữ/số 3-40 ký tự) hoặc giá trị giảm không hợp lệ' });
+  }
+  const type = String(discountType).toUpperCase() === 'FIXED_AMOUNT' ? 'FIXED_AMOUNT' : 'PERCENTAGE';
+  if (type === 'PERCENTAGE' && numericValue > 100) {
+    return res.status(400).json({ success: false, message: 'Giảm theo phần trăm không được vượt quá 100%' });
+  }
+
+  try {
+    const pool = await getDbPool();
+    if (pool) {
+      const dup = await pool.request().input('code', sql.VarChar(50), cleanCode).query('SELECT coupon_id FROM dbo.coupons WHERE UPPER(code) = @code;');
+      if (dup.recordset.length > 0) {
+        return res.status(409).json({ success: false, message: `Mã giảm giá "${cleanCode}" đã tồn tại` });
+      }
+      const inserted = await pool.request()
+        .input('code', sql.VarChar(50), cleanCode)
+        .input('discountType', sql.VarChar(20), type)
+        .input('discountValue', sql.Decimal(18, 2), numericValue)
+        .input('minOrder', sql.Decimal(18, 2), Math.max(0, Number(minOrder) || 0))
+        .input('maxDiscount', sql.Decimal(18, 2), maxDiscount ? Number(maxDiscount) : null)
+        .input('usageLimit', sql.Int, Math.max(1, Number(usageLimit) || 200))
+        .input('startDate', sql.DateTime2, new Date(startDate))
+        .input('endDate', sql.DateTime2, new Date(`${endDate}T23:59:59`))
+        .input('isActive', sql.Bit, isActive ? 1 : 0)
+        .query(`
+          INSERT INTO dbo.coupons (code, discount_type, discount_value, min_order_amount, max_discount_amount, usage_limit, used_count, start_date, end_date, is_active)
+          OUTPUT INSERTED.*
+          VALUES (@code, @discountType, @discountValue, @minOrder, @maxDiscount, @usageLimit, 0, @startDate, @endDate, @isActive);
+        `);
+      const formatted = formatCouponRow(inserted.recordset[0]);
+      cache.del('coupons');
+      void writeAuditLog({
+        actorUserId: req.user?.userId,
+        actorEmail: req.user?.email,
+        actorRole: req.user?.role,
+        actionType: 'CREATE_COUPON',
+        targetRef: cleanCode,
+        statusCode: 201,
+        detailMessage: `Tạo mã khuyến mãi ${cleanCode} (${formatted.description}).`
+      });
+      return res.status(201).json({ success: true, message: `Đã tạo mã ${cleanCode} thành công!`, data: formatted });
+    }
+  } catch (err) {
+    console.error('[POST /api/admin/coupons]:', err.message);
+    return res.status(500).json({ success: false, message: 'Không thể lưu coupon vào SQL Server: ' + err.message });
+  }
+  const fallbackCoupon = {
+    code: cleanCode,
+    description: buildCouponDescription({ discountType: type, discountValue: numericValue, minOrder, maxDiscount }),
+    discountType: type,
+    discountValue: numericValue,
+    minOrder: Number(minOrder) || 0,
+    maxDiscount: maxDiscount ? Number(maxDiscount) : null,
+    usageLimit: Number(usageLimit) || 200,
+    usedCount: 0,
+    startDate,
+    endDate,
+    isActive: Boolean(isActive)
+  };
+  couponsData.unshift(fallbackCoupon);
+  cache.del('coupons');
+  return res.status(201).json({ success: true, message: `Đã tạo mã ${cleanCode}!`, data: fallbackCoupon });
+});
+
+app.patch('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { isActive, usageLimit, discountValue } = req.body || {};
+  try {
+    const pool = await getDbPool();
+    if (pool) {
+      const isNumericId = /^\d+$/.test(String(id));
+      const reqSql = pool.request();
+      if (isNumericId) reqSql.input('id', sql.Int, Number(id));
+      else reqSql.input('code', sql.VarChar(50), String(id).toUpperCase().trim());
+
+      const sets = [];
+      if (typeof isActive === 'boolean') {
+        reqSql.input('isActive', sql.Bit, isActive ? 1 : 0);
+        sets.push('is_active = @isActive');
+      }
+      if (usageLimit !== undefined && Number(usageLimit) >= 1) {
+        reqSql.input('usageLimit', sql.Int, Number(usageLimit));
+        sets.push('usage_limit = @usageLimit');
+      }
+      if (discountValue !== undefined && Number(discountValue) > 0) {
+        reqSql.input('discountValue', sql.Decimal(18, 2), Number(discountValue));
+        sets.push('discount_value = @discountValue');
+      }
+      if (sets.length === 0) {
+        return res.status(400).json({ success: false, message: 'Không có trường nào để cập nhật' });
+      }
+      const result = await reqSql.query(`
+        UPDATE dbo.coupons SET ${sets.join(', ')}
+        OUTPUT INSERTED.*
+        WHERE ${isNumericId ? 'coupon_id = @id' : 'UPPER(code) = @code'};
+      `);
+      if (result.recordset.length === 0) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy mã khuyến mãi' });
+      }
+      cache.del('coupons');
+      return res.json({ success: true, message: 'Đã cập nhật mã khuyến mãi', data: formatCouponRow(result.recordset[0]) });
+    }
+  } catch (err) {
+    console.error('[PATCH /api/admin/coupons/:id]:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi cập nhật coupon' });
+  }
+  const found = couponsData.find((c) => c.code.toUpperCase() === String(id).toUpperCase());
+  if (!found) return res.status(404).json({ success: false, message: 'Không tìm thấy mã khuyến mãi' });
+  if (typeof isActive === 'boolean') found.isActive = isActive;
+  cache.del('coupons');
+  return res.json({ success: true, message: 'Đã cập nhật mã khuyến mãi', data: found });
+});
+
+app.patch('/api/admin/schedules/:id', requireAdmin, async (req, res) => {
+  const rawId = String(req.params.id || '').replace(/^(dbsch-|sch-)/, '');
+  const { maxCapacity, status } = req.body || {};
+  if (!/^\d+$/.test(rawId)) {
+    return res.status(400).json({ success: false, message: 'Mã lịch khởi hành không hợp lệ' });
+  }
+
+  try {
+    const pool = await getDbPool();
+    if (!pool) {
+      return res.status(503).json({ success: false, message: 'SQL Server chưa sẵn sàng' });
+    }
+    const existingRes = await pool.request()
+      .input('scheduleId', sql.BigInt, rawId)
+      .query('SELECT * FROM dbo.tour_schedules WHERE schedule_id = @scheduleId;');
+    if (existingRes.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy lịch khởi hành' });
+    }
+    const current = existingRes.recordset[0];
+    const nextCap = maxCapacity !== undefined ? Number(maxCapacity) : Number(current.max_capacity);
+    const usedSlots = Number(current.booked_slots || 0) + Number(current.hold_slots || 0);
+    if (!Number.isInteger(nextCap) || nextCap < usedSlots || nextCap < 1) {
+      return res.status(409).json({
+        success: false,
+        message: `Sức chứa tối đa (${nextCap}) không thể nhỏ hơn số chỗ đã giữ/đặt (${usedSlots})!`
+      });
+    }
+
+    const allowedStatuses = ['AVAILABLE', 'SOLD_OUT', 'CANCELLED'];
+    let nextStatus = status ? String(status).toUpperCase() : current.status;
+    if (!allowedStatuses.includes(nextStatus)) {
+      return res.status(400).json({ success: false, message: 'Trạng thái lịch khởi hành không hợp lệ' });
+    }
+    if (!status && nextStatus !== 'CANCELLED') {
+      nextStatus = usedSlots >= nextCap ? 'SOLD_OUT' : 'AVAILABLE';
+    }
+
+    const upd = await pool.request()
+      .input('scheduleId', sql.BigInt, rawId)
+      .input('maxCapacity', sql.Int, nextCap)
+      .input('status', sql.VarChar(20), nextStatus)
+      .query(`
+        UPDATE dbo.tour_schedules
+        SET max_capacity = @maxCapacity, status = @status
+        OUTPUT INSERTED.*
+        WHERE schedule_id = @scheduleId;
+      `);
+    cache.del('tours');
+    void writeAuditLog({
+      actorUserId: req.user?.userId,
+      actorEmail: req.user?.email,
+      actorRole: req.user?.role,
+      actionType: 'UPDATE_SCHEDULE_INVENTORY',
+      targetRef: `dbsch-${rawId}`,
+      statusCode: 200,
+      detailMessage: `Cập nhật lịch #${rawId}: sức chứa=${nextCap}, trạng thái=${nextStatus}.`
+    });
+    const r = upd.recordset[0];
+    return res.json({
+      success: true,
+      message: 'Đã cập nhật lịch khởi hành thành công!',
+      data: {
+        id: `dbsch-${r.schedule_id}`,
+        maxCapacity: Number(r.max_capacity),
+        bookedSlots: Number(r.booked_slots),
+        status: r.status
+      }
+    });
+  } catch (err) {
+    console.error('[PATCH /api/admin/schedules/:id]:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi cập nhật lịch khởi hành: ' + err.message });
+  }
+});
+
+// 4.1. Kiểm tra mã giảm giá (Coupon validation - đọc DB thật)
+app.post('/api/coupons/validate', async (req, res) => {
   const { code, orderAmount } = req.body;
   if (!code) {
     return res.status(400).json({ success: false, message: 'Vui lòng nhập mã coupon' });
   }
 
-  const coupon = couponsData.find(
-    (c) => c.code.toUpperCase() === code.toUpperCase().trim() && c.isActive
-  );
+  const found = await resolveCoupon(code);
+  const coupon = found?.coupon;
 
-  if (!coupon) {
-    return res.status(404).json({ success: false, message: 'Mã giảm giá không tồn tại hoặc đã hết hạn' });
+  if (!coupon || !coupon.isActive) {
+    return res.status(404).json({ success: false, message: 'Mã giảm giá không tồn tại hoặc đã ngừng áp dụng' });
+  }
+  if (coupon.endDate && new Date(`${coupon.endDate}T23:59:59`) < new Date()) {
+    return res.status(400).json({ success: false, message: 'Mã giảm giá đã hết hạn sử dụng' });
+  }
+  if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
+    return res.status(400).json({ success: false, message: 'Mã giảm giá đã hết lượt sử dụng' });
   }
 
   const amount = Number(orderAmount) || 0;
@@ -1009,7 +1357,7 @@ app.post('/api/coupons/validate', (req, res) => {
 
   let discount = 0;
   if (coupon.discountType === 'PERCENTAGE') {
-    discount = (amount * coupon.discountValue) / 100;
+    discount = Math.round((amount * coupon.discountValue) / 100);
     if (coupon.maxDiscount && discount > coupon.maxDiscount) {
       discount = coupon.maxDiscount;
     }
@@ -1028,11 +1376,11 @@ app.post('/api/coupons/validate', (req, res) => {
   });
 });
 
-// 5. Đặt tour (Booking Creation & Concurrency Check & Lưu vào SQL Server)
-app.post('/api/bookings', async (req, res) => {
+// 5. Đặt tour (Booking Creation với SQL Transaction ACID & Kiểm soát Overbooking)
+app.post('/api/bookings', requireAuth, async (req, res) => {
   try {
     const {
-      userId,
+      userId: bodyUserId,
       tourId,
       scheduleId,
       numAdults,
@@ -1050,12 +1398,17 @@ app.post('/api/bookings', async (req, res) => {
       finalAmount: clientFinalAmount
     } = req.body;
 
-    if (!userId) {
-      return res.status(401).json({
+    // Bảo vệ IDOR: Khách hàng (USER) chỉ được đặt đơn cho chính mình
+    if (req.user.role === 'USER' && bodyUserId && String(bodyUserId) !== String(req.user.userId)) {
+      return res.status(403).json({
         success: false,
-        message: 'Vui lòng đăng nhập tài khoản để tiến hành đặt tour!'
+        code: 'RBAC_IDOR_FORBIDDEN',
+        message: 'Không được phép tạo đơn đặt tour thay cho tài khoản khác'
       });
     }
+    const userId = ['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(req.user.role) && bodyUserId
+      ? bodyUserId
+      : req.user.userId;
 
     // Tìm tour & schedule
     let tour = toursData.find((t) => t.id === tourId);
@@ -1082,12 +1435,13 @@ app.post('/api/bookings', async (req, res) => {
       maxCapacity: 30
     };
 
-    const adultCount = Number(numAdults) || 1;
-    const childCount = Number(numChildren) || 0;
-    const infantCount = Number(numInfants) || 0;
-    const totalSeatsNeeded = adultCount + childCount; // Trẻ sơ sinh thường không chiếm ghế riêng
+    const adultCount = Math.max(1, Number(numAdults) || 1);
+    const childCount = Math.max(0, Number(numChildren) || 0);
+    const infantCount = Math.max(0, Number(numInfants) || 0);
+    const totalSeatsNeeded = adultCount + childCount;
 
-    // KIỂM SOÁT OVERBOOKING REALTIME
+    // Kiểm tra overbooking sơ bộ trên cache in-memory
+    let reservedMemSlots = false;
     if (schedule && schedule.maxCapacity) {
       const availableSlots = schedule.maxCapacity - (schedule.bookedSlots || 0);
       if (availableSlots < totalSeatsNeeded) {
@@ -1100,23 +1454,26 @@ app.post('/api/bookings', async (req, res) => {
       if (schedule.bookedSlots >= schedule.maxCapacity) {
         schedule.status = 'SOLD_OUT';
       }
+      reservedMemSlots = true;
     }
 
-    // Tính tiền
-    const baseAmount = clientBaseAmount || (
+    const computedScheduleTotal =
       adultCount * (schedule.adultPrice || 0) +
       childCount * (schedule.childPrice || 0) +
-      infantCount * (schedule.infantPrice || 0)
-    );
+      infantCount * (schedule.infantPrice || 0);
+    const baseAmount = computedScheduleTotal > 0 ? computedScheduleTotal : (Number(clientBaseAmount) || 0);
 
-    let discountAmount = clientDiscountAmount || 0;
-    if (couponCode && !clientDiscountAmount) {
-      const coupon = couponsData.find(
-        (c) => c.code.toUpperCase() === couponCode.toUpperCase().trim() && c.isActive
-      );
-      if (coupon && baseAmount >= coupon.minOrder) {
+    let discountAmount = 0;
+    let validatedCouponCode = null;
+    if (couponCode) {
+      const found = await resolveCoupon(couponCode);
+      const coupon = found?.coupon;
+      const isValidUsage = !coupon?.usageLimit || coupon.usedCount < coupon.usageLimit;
+      const isNotExpired = !coupon?.endDate || new Date(`${coupon.endDate}T23:59:59`) >= new Date();
+      if (coupon && coupon.isActive && isValidUsage && isNotExpired && baseAmount >= coupon.minOrder) {
+        validatedCouponCode = coupon.code;
         if (coupon.discountType === 'PERCENTAGE') {
-          discountAmount = (baseAmount * coupon.discountValue) / 100;
+          discountAmount = Math.round((baseAmount * coupon.discountValue) / 100);
           if (coupon.maxDiscount && discountAmount > coupon.maxDiscount) {
             discountAmount = coupon.maxDiscount;
           }
@@ -1124,13 +1481,16 @@ app.post('/api/bookings', async (req, res) => {
           discountAmount = coupon.discountValue;
         }
       }
+    } else if (clientBaseAmount && clientDiscountAmount && Number(clientDiscountAmount) <= Number(clientBaseAmount)) {
+      discountAmount = Number(clientDiscountAmount);
     }
 
-    const finalAmount = clientFinalAmount || Math.max(0, baseAmount - discountAmount);
+    const finalAmount = (!couponCode && clientFinalAmount && computedScheduleTotal === 0)
+      ? Number(clientFinalAmount)
+      : Math.max(0, baseAmount - discountAmount);
 
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const bookingCode = `TWM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomSuffix}`;
-    // 2.1 Quy trình chuẩn: Đơn mới khởi tạo ở trạng thái PENDING_PAYMENT, CHƯA cấp mã vé QR cho tới khi Webhook đối soát thanh toán hợp lệ
     const qrTicketCode = null;
     const departureDate = schedule.departureDate || new Date().toISOString().slice(0, 10);
     const returnDate = schedule.returnDate || new Date().toISOString().slice(0, 10);
@@ -1142,26 +1502,33 @@ app.post('/api/bookings', async (req, res) => {
 
     let dbBookingId = null;
 
-    // Lưu trực tiếp vào Microsoft SQL Server (TravelWithMe.dbo.bookings) & trừ suất giữ chỗ trên dbo.tour_schedules
-    try {
-      const pool = await getDbPool();
-      if (pool) {
-        const effectiveScheduleRef = scheduleId || schedule.id;
-        const cleanScheduleId = effectiveScheduleRef && !isNaN(Number(String(effectiveScheduleRef).replace(/\D/g, '')))
-          ? Number(String(effectiveScheduleRef).replace(/\D/g, ''))
-          : null;
+    const pool = await getDbPool();
+    if (pool) {
+      const effectiveScheduleRef = scheduleId || schedule.id;
+      const cleanScheduleId = effectiveScheduleRef && !isNaN(Number(String(effectiveScheduleRef).replace(/\D/g, '')))
+        ? Number(String(effectiveScheduleRef).replace(/\D/g, ''))
+        : null;
+
+      const transaction = new sql.Transaction(pool);
+      let txStarted = false;
+      try {
+        await transaction.begin();
+        txStarted = true;
 
         if (cleanScheduleId && String(effectiveScheduleRef).startsWith('dbsch-')) {
-          const reserveRes = await reserveScheduleSlots(pool, cleanScheduleId, totalSeatsNeeded);
+          const reserveRes = await reserveScheduleSlots(transaction, cleanScheduleId, totalSeatsNeeded);
           if (!reserveRes.ok) {
-            if (schedule && schedule.maxCapacity) {
+            await transaction.rollback();
+            txStarted = false;
+            if (reservedMemSlots) {
               schedule.bookedSlots = Math.max(0, (schedule.bookedSlots || 0) - totalSeatsNeeded);
+              if (schedule.bookedSlots < schedule.maxCapacity) schedule.status = 'AVAILABLE';
             }
             return res.status(400).json({ success: false, message: reserveRes.message });
           }
         }
 
-        const result = await pool.request()
+        const result = await new sql.Request(transaction)
           .input('bookingCode', bookingCode)
           .input('userId', Number(userId))
           .input('scheduleId', cleanScheduleId)
@@ -1207,9 +1574,34 @@ app.post('/api/bookings', async (req, res) => {
         if (result.recordset && result.recordset.length > 0) {
           dbBookingId = result.recordset[0].booking_id;
         }
+
+        if (validatedCouponCode) {
+          await new sql.Request(transaction)
+            .input('couponCode', sql.VarChar(50), validatedCouponCode)
+            .query(`
+              UPDATE dbo.coupons
+              SET used_count = used_count + 1
+              WHERE UPPER(code) = @couponCode AND used_count < usage_limit;
+            `).catch(() => {});
+          cache.del('coupons');
+        }
+
+        await transaction.commit();
+        txStarted = false;
+      } catch (sqlErr) {
+        if (txStarted) {
+          await transaction.rollback().catch(() => {});
+        }
+        if (reservedMemSlots) {
+          schedule.bookedSlots = Math.max(0, (schedule.bookedSlots || 0) - totalSeatsNeeded);
+          if (schedule.bookedSlots < schedule.maxCapacity) schedule.status = 'AVAILABLE';
+        }
+        console.error('[SQL Transaction POST /api/bookings] Rollback:', sqlErr.message);
+        return res.status(500).json({
+          success: false,
+          message: 'Không thể hoàn tất giao dịch đặt tour trên SQL Server. Suất đặt đã được hoàn trả an toàn.'
+        });
       }
-    } catch (sqlErr) {
-      console.error('[SQL Server] Lỗi lưu booking vào dbo.bookings:', sqlErr.message);
     }
 
     const newBooking = {
@@ -1262,7 +1654,7 @@ app.post('/api/bookings', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Tra cứu thông tin thanh toán QR & trạng thái đối soát của đơn hàng
-app.get('/api/payments/qr/:bookingCode', optionalAuth, async (req, res) => {
+app.get('/api/payments/qr/:bookingCode', requireAuth, async (req, res) => {
   const { bookingCode } = req.params;
   let booking = null;
   let transactions = [];
@@ -1698,7 +2090,7 @@ app.post('/api/payments/webhook/vietqr', async (req, res) => {
 });
 
 // 6. Lấy danh sách chuyến đi của khách hàng (Được lọc theo userId từ SQL Server & Bảo vệ IDOR 2.2)
-app.get('/api/bookings/my-trips', optionalAuth, async (req, res) => {
+app.get('/api/bookings/my-trips', requireAuth, async (req, res) => {
   const requestedUserId = req.query.userId || req.headers['x-user-id'] || req.user?.userId;
 
   // Nếu không có tài khoản đăng nhập, trả về danh sách rỗng []
@@ -1764,7 +2156,7 @@ app.get('/api/bookings/my-trips', optionalAuth, async (req, res) => {
 });
 
 // 7. Xem chi tiết vé điện tử / Đơn đặt (Bảo vệ IDOR & Kiểm tra trạng thái thanh toán trước khi cấp vé QR)
-app.get('/api/bookings/:id', optionalAuth, async (req, res) => {
+app.get('/api/bookings/:id', requireAuth, async (req, res) => {
   let booking = bookingsData.find(
     (b) => b.id === req.params.id || b.bookingCode === req.params.id
   );
@@ -1821,7 +2213,7 @@ app.get('/api/bookings/:id', optionalAuth, async (req, res) => {
 });
 
 // 8. Hủy tour & Tính toán hoàn tiền (Cập nhật SQL Server & Bảo vệ IDOR 2.2)
-app.post('/api/bookings/:id/cancel', optionalAuth, async (req, res) => {
+app.post('/api/bookings/:id/cancel', requireAuth, async (req, res) => {
   let booking = bookingsData.find((b) => b.id === req.params.id || b.bookingCode === req.params.id);
   if (!booking) {
     try {
@@ -1969,10 +2361,15 @@ app.get('/api/reviews', async (req, res) => {
       }
 
       const revResult = await request.query(query);
-      const imagesResult = await pool.request().query('SELECT review_id, image_url FROM dbo.review_images;');
+      const revIds = revResult.recordset.map((r) => Number(r.review_id)).filter((n) => Number.isInteger(n) && n > 0);
+      let imageRows = [];
+      if (revIds.length > 0) {
+        const imagesResult = await pool.request().query(`SELECT review_id, image_url FROM dbo.review_images WHERE review_id IN (${revIds.join(',')});`);
+        imageRows = imagesResult.recordset;
+      }
 
       const sqlReviews = revResult.recordset.map((r) => {
-        const photos = imagesResult.recordset
+        const photos = imageRows
           .filter((img) => img.review_id === r.review_id)
           .map((img) => img.image_url);
 
@@ -2011,9 +2408,10 @@ app.get('/api/reviews', async (req, res) => {
   res.json({ success: true, data: list });
 });
 
-// 9.2. Du khách gửi đánh giá (Chính sách minh bạch: Bắt buộc đơn COMPLETED & chống spam)
-app.post('/api/reviews', async (req, res) => {
-  const { bookingId, tourId, rating, comment, photos, authorName, authorAvatar, userId } = req.body;
+// 9.2. Du khách gửi đánh giá (Chính sách minh bạch: Bắt buộc đăng nhập & đơn COMPLETED & chống spam)
+app.post('/api/reviews', requireAuth, async (req, res) => {
+  const { bookingId, tourId, rating, comment, photos, authorName, authorAvatar } = req.body;
+  const userId = req.user.userId;
 
   if (!bookingId || !rating || !comment) {
     return res.status(400).json({ success: false, message: 'Vui lòng cung cấp đầy đủ mã đơn đặt chỗ, số sao và nhận xét.' });
@@ -2044,6 +2442,15 @@ app.post('/api/reviews', async (req, res) => {
     return res.status(404).json({
       success: false,
       message: 'Không tìm thấy đơn đặt tour tương ứng để đánh giá.'
+    });
+  }
+
+  // Bảo vệ IDOR: Chỉ chủ đơn hoặc Admin/Staff mới được gửi đánh giá cho đơn này
+  if (req.user.role === 'USER' && String(booking.userId) !== String(req.user.userId)) {
+    return res.status(403).json({
+      success: false,
+      code: 'RBAC_IDOR_FORBIDDEN',
+      message: 'Bạn không thể gửi đánh giá cho đơn hàng của tài khoản khác.'
     });
   }
 
@@ -2164,8 +2571,8 @@ app.post('/api/reviews', async (req, res) => {
   });
 });
 
-// 9.3. Admin: Lấy toàn bộ danh sách đánh giá phục vụ kiểm duyệt (Review Moderation)
-app.get('/api/admin/reviews', async (req, res) => {
+// 9.3. Admin/Staff: Lấy toàn bộ danh sách đánh giá phục vụ kiểm duyệt (Review Moderation)
+app.get('/api/admin/reviews', requireStaffOrAdmin, async (req, res) => {
   try {
     const pool = await getDbPool();
     if (pool) {
@@ -2177,10 +2584,15 @@ app.get('/api/admin/reviews', async (req, res) => {
         LEFT JOIN dbo.bookings b ON (r.booking_id = CAST(b.booking_id AS VARCHAR(100)) OR r.booking_id = b.booking_code)
         ORDER BY r.created_at DESC;
       `);
-      const imagesResult = await pool.request().query('SELECT review_id, image_url FROM dbo.review_images;');
+      const revIds = result.recordset.map((r) => Number(r.review_id)).filter((n) => Number.isInteger(n) && n > 0);
+      let imageRows = [];
+      if (revIds.length > 0) {
+        const imagesResult = await pool.request().query(`SELECT review_id, image_url FROM dbo.review_images WHERE review_id IN (${revIds.join(',')});`);
+        imageRows = imagesResult.recordset;
+      }
 
       const reviews = result.recordset.map((r) => {
-        const photos = imagesResult.recordset
+        const photos = imageRows
           .filter((img) => img.review_id === r.review_id)
           .map((img) => img.image_url);
 
@@ -2214,8 +2626,8 @@ app.get('/api/admin/reviews', async (req, res) => {
   res.json({ success: true, data: reviewsData });
 });
 
-// 9.4. Admin: Kiểm duyệt ẩn / hiện đánh giá
-app.patch('/api/admin/reviews/:id/visibility', async (req, res) => {
+// 9.4. Super Admin: Kiểm duyệt ẩn / hiện đánh giá
+app.patch('/api/admin/reviews/:id/visibility', requireAdmin, async (req, res) => {
   const { id } = req.params;
   const { isVisible } = req.body;
   const cleanId = String(id).replace(/^rev-/, '');
@@ -2230,6 +2642,15 @@ app.patch('/api/admin/reviews/:id/visibility', async (req, res) => {
 
       cache.del('reviews');
       cache.del('tours');
+      void writeAuditLog({
+        actorUserId: req.user?.userId,
+        actorEmail: req.user?.email,
+        actorRole: req.user?.role,
+        actionType: 'MODERATE_REVIEW_VISIBILITY',
+        targetRef: `rev-${cleanId}`,
+        statusCode: 200,
+        detailMessage: isVisible ? 'Hiển thị công khai đánh giá' : 'Ẩn đánh giá kiểm duyệt'
+      });
       return res.json({
         success: true,
         message: isVisible ? 'Đã hiển thị đánh giá công khai' : 'Đã ẩn đánh giá khỏi giao diện website'
@@ -2245,8 +2666,8 @@ app.patch('/api/admin/reviews/:id/visibility', async (req, res) => {
   res.json({ success: true, message: isVisible ? 'Đã hiển thị đánh giá' : 'Đã ẩn đánh giá' });
 });
 
-// 9.5. Admin: Phản hồi đánh giá của khách hàng (Official Admin Reply)
-app.post('/api/admin/reviews/:id/reply', async (req, res) => {
+// 9.5. Admin / Staff: Phản hồi đánh giá của khách hàng (Official Admin Reply)
+app.post('/api/admin/reviews/:id/reply', requireStaffOrAdmin, async (req, res) => {
   const { id } = req.params;
   const replyContent = req.body.reply || req.body.adminReply;
   const cleanId = String(id).replace(/^rev-/, '');
@@ -2426,15 +2847,16 @@ app.get('/api/community/posts/:id', async (req, res) => {
 });
 
 // 10.3. Du khách đăng tải bài viết nhật ký hành trình UGC
-app.post('/api/community/posts', async (req, res) => {
-  const { title, summary, content, thumbnailUrl, tourId, travelTips, locationTags, authorName, authorAvatar, tripBadge, userId } = req.body;
+app.post('/api/community/posts', requireAuth, async (req, res) => {
+  const { title, summary, content, thumbnailUrl, tourId, travelTips, locationTags, authorName, authorAvatar, tripBadge } = req.body;
+  const userId = req.user.userId;
 
   if (!title || !content) {
     return res.status(400).json({ success: false, message: 'Tiêu đề và nội dung nhật ký hành trình không được để trống' });
   }
 
   const slug = `${createSlug(title)}-${Date.now().toString(36)}`;
-  const effectiveAuthor = authorName || 'Du khách đam mê xê dịch';
+  const effectiveAuthor = authorName || req.user.email?.split('@')[0] || 'Du khách đam mê xê dịch';
   const effectiveAvatar = authorAvatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80';
   const effectiveBadge = tripBadge || 'Chuyến đi thực tế đã xác thực';
 
@@ -2500,37 +2922,83 @@ app.post('/api/community/posts', async (req, res) => {
   }
 });
 
-// 10.4. Tương tác Thích (Like) bài viết
-app.post('/api/community/posts/:id/like', async (req, res) => {
+// 10.3b. Lấy danh sách bài viết mà user hiện tại đã Like (dbo.blog_likes)
+app.get('/api/community/my-likes', requireAuth, async (req, res) => {
+  try {
+    const pool = await getDbPool();
+    if (pool) {
+      const result = await pool.request()
+        .input('userId', sql.VarChar(100), String(req.user.userId))
+        .query('SELECT post_id FROM dbo.blog_likes WHERE user_id = @userId;');
+      return res.json({ success: true, data: result.recordset.map((r) => `post-${r.post_id}`) });
+    }
+  } catch (err) {
+    console.warn('[GET /api/community/my-likes]:', err.message);
+  }
+  return res.json({ success: true, data: [] });
+});
+
+// 10.4. Tương tác Thích / Bỏ Thích (Toggle Like & chống spam trên dbo.blog_likes)
+app.post('/api/community/posts/:id/like', requireAuth, async (req, res) => {
   const { id } = req.params;
   const cleanId = String(id).replace(/^post-/, '');
+  const userId = String(req.user.userId);
 
   try {
     const pool = await getDbPool();
     if (pool) {
-      const upd = await pool.request()
+      const existing = await pool.request()
         .input('postId', sql.BigInt, cleanId)
-        .query(`
-          UPDATE dbo.blog_posts
-          SET likes_count = likes_count + 1
-          OUTPUT INSERTED.likes_count
-          WHERE post_id = @postId;
-        `);
+        .input('userId', sql.VarChar(100), userId)
+        .query('SELECT like_id FROM dbo.blog_likes WHERE post_id = @postId AND user_id = @userId;');
+
+      let liked = true;
+      let upd;
+      if (existing.recordset.length > 0) {
+        liked = false;
+        await pool.request()
+          .input('postId', sql.BigInt, cleanId)
+          .input('userId', sql.VarChar(100), userId)
+          .query('DELETE FROM dbo.blog_likes WHERE post_id = @postId AND user_id = @userId;');
+        upd = await pool.request()
+          .input('postId', sql.BigInt, cleanId)
+          .query(`
+            UPDATE dbo.blog_posts
+            SET likes_count = CASE WHEN likes_count > 0 THEN likes_count - 1 ELSE 0 END
+            OUTPUT INSERTED.likes_count
+            WHERE post_id = @postId;
+          `);
+      } else {
+        await pool.request()
+          .input('postId', sql.BigInt, cleanId)
+          .input('userId', sql.VarChar(100), userId)
+          .query('INSERT INTO dbo.blog_likes (post_id, user_id) VALUES (@postId, @userId);');
+        upd = await pool.request()
+          .input('postId', sql.BigInt, cleanId)
+          .query(`
+            UPDATE dbo.blog_posts
+            SET likes_count = likes_count + 1
+            OUTPUT INSERTED.likes_count
+            WHERE post_id = @postId;
+          `);
+      }
 
       cache.del('community');
-      const newLikes = upd.recordset[0]?.likes_count || 1;
-      return res.json({ success: true, likesCount: newLikes });
+      const newLikes = upd.recordset[0]?.likes_count ?? 0;
+      return res.json({ success: true, liked, likesCount: Number(newLikes) });
     }
   } catch (err) {
     console.error('[POST /api/community/posts/:id/like] Lỗi:', err.message);
+    return res.status(500).json({ success: false, message: 'Không thể cập nhật lượt thích' });
   }
-  res.json({ success: true, likesCount: 1 });
+  res.json({ success: true, liked: true, likesCount: 1 });
 });
 
 // 10.5. Bình luận bài viết cộng đồng
-app.post('/api/community/posts/:id/comments', async (req, res) => {
+app.post('/api/community/posts/:id/comments', requireAuth, async (req, res) => {
   const { id } = req.params;
-  const { content, authorName, authorAvatar, userId } = req.body;
+  const { content, authorName, authorAvatar } = req.body;
+  const userId = req.user.userId;
   const cleanId = String(id).replace(/^post-/, '');
 
   if (!content || !content.trim()) {
@@ -2584,9 +3052,9 @@ app.post('/api/community/posts/:id/comments', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // 11.1. Lấy danh sách thông báo của tài khoản đang đăng nhập
-app.get('/api/notifications', async (req, res) => {
-  const { userId } = req.query;
-  const targetUser = String(userId || '3');
+app.get('/api/notifications', requireAuth, async (req, res) => {
+  const isPrivileged = ['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(req.user.role);
+  const targetUser = isPrivileged && req.query.userId ? String(req.query.userId) : String(req.user.userId);
 
   try {
     const pool = await getDbPool();
@@ -2612,7 +3080,7 @@ app.get('/api/notifications', async (req, res) => {
           id: `notif-${n.notification_id}`,
           notificationId: n.notification_id,
           type: n.type,
-          channel: n.channel, // IN_APP, EMAIL, SMS, ZALO
+          channel: n.channel,
           title: n.title,
           message: n.message,
           data: payload,
@@ -2630,17 +3098,25 @@ app.get('/api/notifications', async (req, res) => {
   res.json({ success: true, data: [] });
 });
 
-// 11.2. Đánh dấu 1 thông báo đã đọc
-app.patch('/api/notifications/:id/read', async (req, res) => {
+// 11.2. Đánh dấu 1 thông báo đã đọc (Kiểm tra chủ sở hữu)
+app.patch('/api/notifications/:id/read', requireAuth, async (req, res) => {
   const { id } = req.params;
   const cleanId = String(id).replace(/^notif-/, '');
+  const isPrivileged = ['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(req.user.role);
 
   try {
     const pool = await getDbPool();
     if (pool) {
       await pool.request()
         .input('notifId', sql.BigInt, cleanId)
-        .query(`UPDATE dbo.notifications SET is_read = 1 WHERE notification_id = @notifId;`);
+        .input('userId', sql.VarChar(100), String(req.user.userId))
+        .input('isPrivileged', sql.Bit, isPrivileged ? 1 : 0)
+        .query(`
+          UPDATE dbo.notifications
+          SET is_read = 1
+          WHERE notification_id = @notifId
+            AND (@isPrivileged = 1 OR user_id = @userId OR user_id = 'all');
+        `);
     }
   } catch (err) {
     console.warn('[PATCH /api/notifications/:id/read] Lỗi:', err.message);
@@ -2649,9 +3125,8 @@ app.patch('/api/notifications/:id/read', async (req, res) => {
 });
 
 // 11.3. Đánh dấu tất cả thông báo đã đọc
-app.post('/api/notifications/read-all', async (req, res) => {
-  const { userId } = req.body;
-  const targetUser = String(userId || '3');
+app.post('/api/notifications/read-all', requireAuth, async (req, res) => {
+  const targetUser = String(req.user.userId);
 
   try {
     const pool = await getDbPool();
@@ -2666,44 +3141,70 @@ app.post('/api/notifications/read-all', async (req, res) => {
   res.json({ success: true, message: 'Đã đánh dấu tất cả đã đọc' });
 });
 
-// 11.4. Tự động hóa thông báo: Kích hoạt quét và gửi nhắc lịch trước 24 giờ qua Email, SMS, Zalo ZNS
-app.post('/api/notifications/simulate-reminder', async (req, res) => {
-  const { bookingCode, channel } = req.body;
-  const targetChannel = channel || 'ZALO'; // EMAIL, SMS, ZALO
+// 11.4. Tự động hóa thông báo: Kích hoạt gửi nhắc lịch trước 24h cho đúng đơn của người dùng
+app.post('/api/notifications/simulate-reminder', requireAuth, async (req, res) => {
+  const { bookingCode, bookingId, channel } = req.body || {};
+  const requestedCode = bookingCode || bookingId || null;
+  const targetChannel = ['ZALO', 'SMS', 'EMAIL'].includes(String(channel || '').toUpperCase())
+    ? String(channel).toUpperCase()
+    : 'ZALO';
+  const targetUser = String(req.user.userId);
 
   try {
     const pool = await getDbPool();
     if (pool) {
-      const bookingRes = await pool.request()
-        .input('code', sql.VarChar(100), bookingCode || 'TWM-20261017-001')
-        .query(`SELECT TOP 1 * FROM dbo.bookings WHERE booking_code = @code OR booking_status = 'CONFIRMED';`);
+      let bk = null;
+      if (requestedCode) {
+        const bkRes = await pool.request()
+          .input('code', sql.VarChar(100), String(requestedCode))
+          .input('uid', sql.BigInt, Number(targetUser))
+          .query(`SELECT TOP 1 * FROM dbo.bookings WHERE (booking_code = @code OR CAST(booking_id AS VARCHAR(50)) = @code) AND user_id = @uid;`);
+        bk = bkRes.recordset[0] || null;
+      }
+      if (!bk) {
+        const latestRes = await pool.request()
+          .input('uid', sql.BigInt, Number(targetUser))
+          .query(`SELECT TOP 1 * FROM dbo.bookings WHERE user_id = @uid ORDER BY created_at DESC;`);
+        bk = latestRes.recordset[0] || null;
+      }
 
-      const bk = bookingRes.recordset[0];
-      const targetUser = bk ? String(bk.user_id) : '3';
-      const tourTitle = bk ? bk.tour_title : 'Tour Khám Phá Vịnh Hạ Long';
-
+      const tourTitle = bk ? bk.tour_title : 'Hành trình Du lịch Travel With Me';
       const reminderTitle = targetChannel === 'ZALO'
         ? 'Nhắc lịch khởi hành trước 24 giờ (Zalo ZNS tự động)'
         : (targetChannel === 'SMS' ? 'Nhắc lịch khởi hành (SMS Brandname)' : 'Thông báo lịch khởi hành & Hướng dẫn viên (Email)');
 
-      const reminderMsg = `Kính gửi Quý khách ${bk?.contact_name || 'Nguyễn Quốc Hùng'}! Chuyến đi "${tourTitle}" sẽ khởi hành vào 07:30 sáng mai. Hướng dẫn viên phụ trách: Lê Minh Quân (SĐT: 0912.888.999). Quý khách vui lòng chuẩn bị CCCD và xem vé điện tử đính kèm.`;
+      const customerLabel = bk?.contact_name || req.user.email?.split('@')[0] || 'Quý khách';
+      const reminderMsg = `Kính gửi ${customerLabel}! Chuyến đi "${tourTitle}"${bk?.booking_code ? ` (${bk.booking_code})` : ''} sẽ khởi hành vào 07:30 sáng mai. Hướng dẫn viên phụ trách: Lê Minh Quân (SĐT: 0912.888.999). Quý khách vui lòng chuẩn bị CCCD và xem vé điện tử đính kèm.`;
+      const payloadData = { bookingCode: bk?.booking_code || null, action: bk?.booking_code ? 'VIEW_TICKET' : null };
 
-      await pool.request()
+      const insRes = await pool.request()
         .input('userId', sql.VarChar(100), targetUser)
         .input('type', sql.VarChar(50), 'TRIP_REMINDER_24H')
         .input('channel', sql.VarChar(20), targetChannel)
         .input('title', sql.NVarChar(200), reminderTitle)
         .input('message', sql.NVarChar(sql.MAX), reminderMsg)
-        .input('dataPayload', sql.NVarChar(sql.MAX), JSON.stringify({ bookingCode: bk?.booking_code, action: 'VIEW_TICKET' }))
+        .input('dataPayload', sql.NVarChar(sql.MAX), JSON.stringify(payloadData))
         .query(`
           INSERT INTO dbo.notifications (user_id, type, channel, title, message, data_payload, is_read, created_at)
+          OUTPUT INSERTED.notification_id, INSERTED.created_at
           VALUES (@userId, @type, @channel, @title, @message, @dataPayload, 0, GETDATE());
         `);
 
+      const row = insRes.recordset[0];
       return res.json({
         success: true,
         message: `Đã gửi thông báo nhắc lịch khởi hành trước 24 giờ qua kênh ${targetChannel} thành công!`,
-        data: { channel: targetChannel, title: reminderTitle, message: reminderMsg }
+        data: {
+          id: `notif-${row.notification_id}`,
+          notificationId: row.notification_id,
+          type: 'TRIP_REMINDER_24H',
+          channel: targetChannel,
+          title: reminderTitle,
+          message: reminderMsg,
+          data: payloadData,
+          isRead: false,
+          time: new Date(row.created_at).toLocaleString('vi-VN')
+        }
       });
     }
   } catch (err) {
@@ -2743,11 +3244,11 @@ app.get('/api/exchange-rates', cacheMiddleware(3600, 'rates'), (req, res) => {
 // 13. GIÁM SÁT HIỆU NĂNG BỘ NHỚ ĐỆM (CACHE & REDIS PERFORMANCE)
 // ─────────────────────────────────────────────────────────────────────────────
 
-app.get('/api/cache/stats', (req, res) => {
+app.get('/api/cache/stats', requireStaffOrAdmin, (req, res) => {
   res.json({ success: true, data: cache.getStats() });
 });
 
-app.post('/api/cache/flush', optionalAuth, async (req, res) => {
+app.post('/api/cache/flush', requireAdmin, async (req, res) => {
   if (req.user && !['SUPER_ADMIN', 'ADMIN'].includes(req.user.role)) {
     void writeAuditLog({
       actorUserId: req.user?.userId,
@@ -2777,8 +3278,8 @@ app.post('/api/cache/flush', optionalAuth, async (req, res) => {
   res.json({ success: true, message: 'Đã dọn dẹp toàn bộ bộ nhớ đệm (Flush Cache) thành công!' });
 });
 
-// 10. Admin / Staff: Lấy toàn bộ danh sách đơn đặt tour từ SQL Server (Chỉ SUPER_ADMIN và STAFF được phép, chặn USER)
-app.get('/api/admin/bookings', optionalAuth, async (req, res) => {
+// 10. Admin / Staff: Lấy toàn bộ danh sách đơn đặt tour từ SQL Server (Bắt buộc JWT STAFF hoặc SUPER_ADMIN)
+app.get('/api/admin/bookings', requireStaffOrAdmin, async (req, res) => {
   if (req.user && !['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(req.user.role)) {
     void writeAuditLog({
       actorUserId: req.user?.userId,
@@ -2812,8 +3313,8 @@ app.get('/api/admin/bookings', optionalAuth, async (req, res) => {
   return res.json({ success: true, data: bookingsData });
 });
 
-// 11. Super Admin: Thống kê & Báo cáo Dashboard tài chính (Chỉ SUPER_ADMIN được phép, chặn STAFF và USER)
-app.get('/api/admin/dashboard', optionalAuth, async (req, res) => {
+// 11. Super Admin: Thống kê & Báo cáo Dashboard tài chính (Bắt buộc JWT SUPER_ADMIN)
+app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
   if (req.user && !['SUPER_ADMIN', 'ADMIN'].includes(req.user.role)) {
     void writeAuditLog({
       actorUserId: req.user?.userId,
@@ -2957,8 +3458,8 @@ app.get('/api/admin/dashboard', optionalAuth, async (req, res) => {
   });
 });
 
-// 12. Admin / Staff: Cập nhật trạng thái đơn đặt (Lưu trực tiếp vào SQL Server, chặn USER)
-app.patch('/api/admin/bookings/:id/status', optionalAuth, async (req, res) => {
+// 12. Admin / Staff: Cập nhật trạng thái đơn đặt (Bắt buộc JWT STAFF hoặc SUPER_ADMIN)
+app.patch('/api/admin/bookings/:id/status', requireStaffOrAdmin, async (req, res) => {
   if (req.user && !['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(req.user.role)) {
     void writeAuditLog({
       actorUserId: req.user?.userId,
@@ -3182,87 +3683,6 @@ app.get('/api/auth/roles', async (req, res) => {
       SELECT role_id, role_name, description FROM dbo.roles ORDER BY role_id ASC;
     `);
     res.json({ success: true, data: result.recordset });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-// Lấy danh sách người dùng kèm vai trò từ SQL Server
-app.get('/api/auth/users', async (req, res) => {
-  try {
-    const pool = await getDbPool();
-    const result = await pool.request().query(`
-      SELECT 
-        u.user_id,
-        u.full_name,
-        u.email,
-        u.phone_number,
-        r.role_id,
-        r.role_name,
-        r.description AS role_description,
-        u.is_active,
-        u.created_at
-      FROM dbo.users u
-      INNER JOIN dbo.roles r ON u.role_id = r.role_id
-      ORDER BY r.role_id ASC, u.user_id ASC;
-    `);
-    res.json({ success: true, data: result.recordset });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-// API Đăng nhập phân quyền
-app.post('/api/auth/login', async (req, res) => {
-  const { email, password } = req.body;
-  if (!email) {
-    return res.status(400).json({ success: false, message: 'Vui lòng cung cấp email đăng nhập' });
-  }
-
-  try {
-    const pool = await getDbPool();
-    const result = await pool.request()
-      .input('email', email.trim().toLowerCase())
-      .query(`
-        SELECT 
-          u.user_id,
-          u.full_name,
-          u.email,
-          u.phone_number,
-          u.password_hash,
-          r.role_id,
-          r.role_name,
-          r.description AS role_description,
-          u.is_active
-        FROM dbo.users u
-        INNER JOIN dbo.roles r ON u.role_id = r.role_id
-        WHERE LOWER(u.email) = @email;
-      `);
-
-    if (result.recordset.length === 0) {
-      return res.status(401).json({ success: false, message: 'Tài khoản không tồn tại trong hệ thống' });
-    }
-
-    const user = result.recordset[0];
-    if (!user.is_active) {
-      return res.status(403).json({ success: false, message: 'Tài khoản đã bị tạm khóa' });
-    }
-
-    res.json({
-      success: true,
-      message: `Đăng nhập thành công với vai trò ${user.role_name}`,
-      data: {
-        userId: user.user_id,
-        fullName: user.full_name,
-        email: user.email,
-        phone: user.phone_number,
-        role: user.role_name,
-        roleDescription: user.role_description,
-        isAdmin: user.role_name === 'SUPER_ADMIN' || user.role_name === 'ADMIN',
-        isStaff: user.role_name === 'STAFF',
-        isUser: user.role_name === 'USER'
-      }
-    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

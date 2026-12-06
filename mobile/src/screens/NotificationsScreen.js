@@ -20,7 +20,8 @@ const CHANNEL_STYLE = {
 export function NotificationsScreen({
   notifications,
   setNotifications,
-  currentUser
+  currentUser,
+  bookings = []
 }) {
   const [selectedChannel, setSelectedChannel] = useState('ALL');
   const [simulating, setSimulating] = useState(false);
@@ -31,50 +32,42 @@ export function NotificationsScreen({
   });
 
   const handleSimulate24h = async (channel = 'ZALO') => {
+    if (!currentUser) {
+      Alert.alert('Yêu cầu đăng nhập', 'Vui lòng đăng nhập tài khoản để gửi thử nghiệm nhắc lịch.');
+      return;
+    }
+    const targetBk = bookings.find((b) => b.status === 'CONFIRMED' || b.status === 'PAID') || bookings[0];
     setSimulating(true);
     const res = await apiRequest('/api/notifications/simulate-reminder', {
       method: 'POST',
       body: JSON.stringify({
-        userId: currentUser?.id || '3',
-        bookingId: 'TWM-905128',
+        bookingCode: targetBk?.bookingCode || null,
         channel
       })
     });
     setSimulating(false);
 
-    const newNotif = res.ok && res.data?.data
-      ? res.data.data
-      : {
-          id: Date.now(),
-          type: 'TRIP_REMINDER_24H',
-          channel,
-          title: `⏰ [${channel}] Nhắc lịch khởi hành trước 24h`,
-          message:
-            'Đoàn khởi hành lúc 07:30 sáng mai tại Điểm hẹn trung tâm. HDV phụ trách: Anh Minh Tuấn (0909.888.999). Quý khách vui lòng chuẩn bị sẵn mã QR Boarding Pass!',
-          is_read: 0,
-          created_at: 'Vừa xong'
-        };
-
-    setNotifications((prev) => [newNotif, ...prev]);
-    Alert.alert(
-      `Đã gửi nhắc lịch 24h [${channel}]`,
-      'Thông báo nhắc giờ khởi hành trước 24h đã được đẩy thành công lên thiết bị!'
-    );
+    if (res.ok && res.data?.data) {
+      setNotifications((prev) => [res.data.data, ...prev]);
+      Alert.alert(
+        `Đã gửi nhắc lịch 24h [${channel}]`,
+        'Thông báo nhắc giờ khởi hành trước 24h đã được đẩy thành công lên thiết bị!'
+      );
+    } else {
+      Alert.alert('Không thể gửi thông báo', res.data?.message || 'Vui lòng thử lại.');
+    }
   };
 
   const handleMarkAllRead = async () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
-    await apiRequest('/api/notifications/read-all', {
-      method: 'POST',
-      body: JSON.stringify({ userId: currentUser?.id || '3' })
-    });
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true, is_read: 1 })));
+    await apiRequest('/api/notifications/read-all', { method: 'POST' });
   };
 
   const handleMarkOneRead = async (id) => {
     setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n))
+      prev.map((n) => (n.id === id ? { ...n, isRead: true, is_read: 1 } : n))
     );
-    await apiRequest(`/api/notifications/${id}/read`, { method: 'PATCH' });
+    await apiRequest(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
   };
 
   return (
@@ -138,7 +131,7 @@ export function NotificationsScreen({
         renderItem={({ item }) => {
           const chKey = (item.channel || 'IN_APP').toUpperCase();
           const st = CHANNEL_STYLE[chKey] || CHANNEL_STYLE.IN_APP;
-          const unread = !item.is_read;
+          const unread = item.isRead !== undefined ? !item.isRead : !item.is_read;
 
           return (
             <TouchableOpacity
@@ -151,7 +144,7 @@ export function NotificationsScreen({
                 </View>
                 <View style={styles.timeRow}>
                   {unread && <View style={styles.unreadDot} />}
-                  <Text style={styles.timeText}>{item.created_at || 'Hôm nay'}</Text>
+                  <Text style={styles.timeText}>{item.time || item.created_at || 'Hôm nay'}</Text>
                 </View>
               </View>
 

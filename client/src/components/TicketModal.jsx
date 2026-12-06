@@ -6,38 +6,35 @@ import {
   Calendar,
   Users,
   ShieldCheck,
-  QrCode,
   Clock,
-  AlertTriangle,
   RefreshCw,
-  Copy,
-  Check,
   Zap,
   Lock
 } from 'lucide-react';
 
 export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated }) {
-  const [currentBooking, setCurrentBooking] = useState(booking);
+  const [polledBooking, setPolledBooking] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [webhookLoading, setWebhookLoading] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState(null); // { type: 'success' | 'error' | 'warning', text: string }
-  const [lastTxId, setLastTxId] = useState(`MBVCB-${Date.now().toString().slice(-6)}`);
+  const [lastTxId, setLastTxId] = useState(() => `MBVCB-${Date.now().toString().slice(-6)}`);
   const [copiedField, setCopiedField] = useState('');
 
-  useEffect(() => {
-    setCurrentBooking(booking);
-  }, [booking]);
-
-  const token = localStorage.getItem('twm_token') || '';
+  const currentBooking =
+    polledBooking && polledBooking.bookingCode === booking?.bookingCode
+      ? polledBooking
+      : booking;
 
   const fetchPaymentStatus = useCallback(
     async (showSpinner = false) => {
-      if (!currentBooking?.bookingCode) return;
+      const code = booking?.bookingCode;
+      if (!code) return;
       if (showSpinner) setCheckingStatus(true);
+      const token = localStorage.getItem('twm_token') || '';
       try {
         const res = await fetch(
-          `/api/payments/qr/${encodeURIComponent(currentBooking.bookingCode)}`,
+          `/api/payments/qr/${encodeURIComponent(code)}`,
           {
             headers: token ? { Authorization: `Bearer ${token}` } : {}
           }
@@ -45,14 +42,14 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
         const json = await res.json();
         if (res.ok && json.success && json.data) {
           if (json.data.booking) {
-            setCurrentBooking(json.data.booking);
+            setPolledBooking(json.data.booking);
             if (onBookingUpdated) onBookingUpdated(json.data.booking);
           }
           if (Array.isArray(json.data.transactions)) {
             setTransactions(json.data.transactions);
           }
         }
-      } catch (err) {
+      } catch {
         if (showSpinner) {
           setFeedbackBanner({
             type: 'error',
@@ -63,20 +60,58 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
         if (showSpinner) setCheckingStatus(false);
       }
     },
-    [currentBooking?.bookingCode, token, onBookingUpdated]
+    [booking?.bookingCode, onBookingUpdated]
   );
 
   // Tự động kiểm tra trạng thái thanh toán từ SQL Server mỗi 4 giây khi đang chờ thanh toán
   useEffect(() => {
-    fetchPaymentStatus(false);
+    const code = booking?.bookingCode;
+    if (!code) return undefined;
+    let cancelled = false;
+
+    const loadStatus = async () => {
+      const token = localStorage.getItem('twm_token') || '';
+      try {
+        const res = await fetch(`/api/payments/qr/${encodeURIComponent(code)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        const json = await res.json();
+        if (!cancelled && res.ok && json.success && json.data) {
+          if (json.data.booking) {
+            setPolledBooking(json.data.booking);
+            if (onBookingUpdated) onBookingUpdated(json.data.booking);
+          }
+          if (Array.isArray(json.data.transactions)) {
+            setTransactions(json.data.transactions);
+          }
+        }
+      } catch {
+        // silent background poll
+      }
+    };
+
+    void loadStatus();
     if (currentBooking?.paymentStatus === 'PAID' && currentBooking?.qrCodeToken) {
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
     const timer = setInterval(() => {
-      fetchPaymentStatus(false);
+      void loadStatus();
     }, 4000);
-    return () => clearInterval(timer);
-  }, [currentBooking?.paymentStatus, currentBooking?.qrCodeToken, fetchPaymentStatus]);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [booking?.bookingCode, currentBooking?.paymentStatus, currentBooking?.qrCodeToken, onBookingUpdated]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const handleCopy = (label, text) => {
     try {
@@ -133,7 +168,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
           text: `✅ ${json.message}`
         });
         if (json.data) {
-          setCurrentBooking(json.data);
+          setPolledBooking(json.data);
           if (onBookingUpdated) onBookingUpdated(json.data);
         }
       } else {
@@ -142,12 +177,12 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
           text: `⚠️ ${json.message || 'Giao dịch chưa hợp lệ, hệ thống từ chối cấp vé QR!'}`
         });
         if (json.data) {
-          setCurrentBooking(json.data);
+          setPolledBooking(json.data);
           if (onBookingUpdated) onBookingUpdated(json.data);
         }
       }
       await fetchPaymentStatus(false);
-    } catch (err) {
+    } catch {
       setFeedbackBanner({
         type: 'error',
         text: '❌ Lỗi mất kết nối mạng khi gửi Callback Webhook! Đơn hàng chưa được cấp vé QR.'

@@ -1,10 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Bell, CheckCheck, Clock, Mail, MessageSquare, Smartphone,
-  Sparkles, Ticket, X, ChevronRight, Send, AlertCircle, Heart,
-  Compass, ShieldCheck, MapPin, ExternalLink
+  Sparkles, Ticket, X, ChevronRight, Send, Heart, Compass
 } from 'lucide-react';
-import { useLocale } from '../context/LocaleContext';
 
 export function NotificationHub({
   isOpen,
@@ -18,10 +16,18 @@ export function NotificationHub({
   onSimulateReminder,
   onActionClick
 }) {
-  const { t } = useLocale();
   const [activeTab, setActiveTab] = useState('ALL');
   const [isSimulating, setIsSimulating] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState('ZALO');
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

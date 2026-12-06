@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
-  X, Star, MapPin, Calendar, Clock, Plane, Bus, CheckCircle2,
-  XCircle, AlertCircle, Users, ArrowRight, ShieldCheck, MessageSquare, Map, Award
+  X, Star, MapPin, Calendar, Plane, Bus, CheckCircle2,
+  XCircle, AlertCircle, Users, ArrowRight, ShieldCheck, MessageSquare, Map
 } from 'lucide-react';
 import { useLocale } from '../context/LocaleContext';
 
@@ -13,17 +13,28 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
   );
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [reviewsList, setReviewsList] = useState(tour.reviews || []);
+  const [bookingError, setBookingError] = useState('');
 
   useEffect(() => {
-    fetch(`/api/reviews?tourId=${tour.id}`)
+    const controller = new AbortController();
+    fetch(`/api/reviews?tourId=${encodeURIComponent(tour.id)}`, { signal: controller.signal })
       .then((res) => res.json())
       .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        if (res.success && Array.isArray(res.data)) {
           setReviewsList(res.data);
         }
       })
-      .catch((err) => console.log('Tour review fetch error:', err));
+      .catch(() => {});
+    return () => controller.abort();
   }, [tour.id]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   // Passenger counts
   const [adults, setAdults] = useState(2);
@@ -45,8 +56,13 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
     : 0;
 
   const handleProceedBooking = () => {
+    setBookingError('');
+    if (!selectedSchedule) {
+      setBookingError('Chưa có lịch khởi hành khả dụng cho tour này.');
+      return;
+    }
     if (availableSlots < adults + children) {
-      alert(`Rất tiếc! Đợt khởi hành này chỉ còn ${availableSlots} chỗ trống.`);
+      setBookingError(`Rất tiếc! Đợt khởi hành này chỉ còn ${Math.max(0, availableSlots)} chỗ trống.`);
       return;
     }
     onStartBooking({
@@ -316,20 +332,22 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                           )}
 
                           {/* Official Admin Reply */}
-                          {rev.admin_reply && (
+                          {(rev.adminReply || rev.admin_reply) && (
                             <div className="rev-admin-reply-box animate-fade-in">
                               <div className="admin-reply-head">
                                 <div className="admin-reply-title">
                                   <ShieldCheck size={14} className="text-cyan" />
                                   <span>{t('adminReplyBadge')}</span>
                                 </div>
-                                {rev.admin_reply_at && (
+                                {(rev.adminReplyAt || rev.admin_reply_at) && (
                                   <span className="admin-reply-date">
-                                    {new Date(rev.admin_reply_at).toLocaleDateString('vi-VN')}
+                                    {/^\d{4}-\d{2}-\d{2}/.test(String(rev.adminReplyAt || rev.admin_reply_at))
+                                      ? new Date(rev.adminReplyAt || rev.admin_reply_at).toLocaleDateString('vi-VN')
+                                      : String(rev.adminReplyAt || rev.admin_reply_at)}
                                   </span>
                                 )}
                               </div>
-                              <p className="admin-reply-text">{rev.admin_reply}</p>
+                              <p className="admin-reply-text">{rev.adminReply || rev.admin_reply}</p>
                             </div>
                           )}
                         </div>
@@ -489,6 +507,9 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                 </div>
 
                 {/* Action Button */}
+                {bookingError && (
+                  <p className="auth-error" style={{ marginBottom: '10px' }}>{bookingError}</p>
+                )}
                 <button
                   className="btn btn-accent btn-block btn-booking-submit animate-glow"
                   onClick={handleProceedBooking}

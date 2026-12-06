@@ -1,14 +1,37 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  TrendingUp, Users, ShoppingBag, AlertTriangle, Download,
-  CheckCircle, Clock, Search, Filter, ShieldCheck, Tag, ArrowUpRight,
-  Plus, Pencil, Trash2, RefreshCw, Eye, Sparkles, Calendar,
-  CreditCard, ChevronRight, Check, Copy, X, BarChart3, Compass,
-  DollarSign, Activity, Award, UserCheck, PlaneTakeoff, Info,
-  Star, MessageSquare, Zap, EyeOff, CornerDownRight, ThumbsUp,
-  QrCode, FileSpreadsheet, Printer, ShieldAlert, Building2, TimerReset, BadgeCheck
+  Users, ShoppingBag, AlertTriangle, Download,
+  CheckCircle, Search, Filter, ShieldCheck, Tag, ArrowUpRight,
+  Plus, Pencil, Trash2, RefreshCw, Eye, Calendar,
+  CreditCard, Check, Copy, X, BarChart3, Compass,
+  DollarSign, Activity, Star, MessageSquare, Zap, EyeOff,
+  CornerDownRight, QrCode, FileSpreadsheet, Printer, ShieldAlert,
+  Building2, TimerReset, BadgeCheck
 } from 'lucide-react';
 import { AdminTourForm } from './AdminTourForm';
+
+async function fetchAdminSnapshot(isTourAdmin) {
+  const token = localStorage.getItem('twm_token') || '';
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+  const requests = [
+    fetch('/api/admin/bookings', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
+    isTourAdmin
+      ? fetch('/api/admin/dashboard', { headers: authHeaders }).then((r) => r.json()).catch(() => ({}))
+      : Promise.resolve({}),
+    fetch('/api/admin/reviews', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
+    fetch('/api/cache/stats', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
+    isTourAdmin
+      ? fetch('/api/admin/users', { headers: authHeaders }).then((r) => r.json()).catch(() => ({}))
+      : Promise.resolve({}),
+    fetch('/api/admin/payments/transactions', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
+    fetch('/api/admin/custom-tours', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
+    isTourAdmin
+      ? fetch('/api/admin/audit-logs', { headers: authHeaders }).then((r) => r.json()).catch(() => ({}))
+      : Promise.resolve({}),
+    fetch('/api/admin/coupons', { headers: authHeaders }).then((r) => r.json()).catch(() => ({}))
+  ];
+  return Promise.all(requests);
+}
 
 export function AdminDashboard({
   tours = [],
@@ -20,6 +43,7 @@ export function AdminDashboard({
   onCreateTour,
   onUpdateTour,
   onDeleteTour,
+  onRefreshTours,
   revenueChart,
   dashboardSummary
 }) {
@@ -33,10 +57,27 @@ export function AdminDashboard({
   const [copiedCode, setCopiedCode] = useState(null);
 
   // Dữ liệu nội bộ tự đồng bộ trực tiếp từ SQL Server
-  const [localBookings, setLocalBookings] = useState(bookings);
-  const [localDashboard, setLocalDashboard] = useState(dashboardSummary);
-  const [localChart, setLocalChart] = useState(revenueChart);
+  const [localBookings, setLocalBookings] = useState([]);
+  const [hasLoadedBookings, setHasLoadedBookings] = useState(false);
+  const [localDashboard, setLocalDashboard] = useState(null);
+  const [localChart, setLocalChart] = useState([]);
+  const [adminCoupons, setAdminCoupons] = useState([]);
+  const [hasLoadedCoupons, setHasLoadedCoupons] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Form tạo mã giảm giá (Coupons CRUD)
+  const [newCoupon, setNewCoupon] = useState({
+    code: '',
+    discountType: 'PERCENTAGE',
+    discountValue: '10',
+    minOrder: '0',
+    maxDiscount: '1000000',
+    usageLimit: '200',
+    endDate: '2027-12-31'
+  });
+  const [couponSubmitting, setCouponSubmitting] = useState(false);
+  const [updatingScheduleId, setUpdatingScheduleId] = useState('');
+  const [scheduleCapDraft, setScheduleCapDraft] = useState({});
 
   // Phân hệ Đánh giá & Kiểm duyệt (Review Moderation)
   const [adminReviews, setAdminReviews] = useState([]);
@@ -74,61 +115,51 @@ export function AdminDashboard({
   const [auditActionFilter, setAuditActionFilter] = useState('ALL');
   const [sweepingExpired, setSweepingExpired] = useState(false);
 
+  const applySnapshot = useCallback((results) => {
+    const [bookingsRes, dashRes, revRes, cacheRes, usersRes, txRes, customRes, auditRes, couponsRes] = results;
+    if (bookingsRes?.success && Array.isArray(bookingsRes.data)) {
+      setLocalBookings(bookingsRes.data);
+      setHasLoadedBookings(true);
+    }
+    if (dashRes?.success && dashRes.data) {
+      setLocalDashboard(dashRes.data.summary);
+      if (dashRes.data.revenueChart && Array.isArray(dashRes.data.revenueChart)) {
+        setLocalChart(dashRes.data.revenueChart);
+      }
+    }
+    if (revRes?.success && Array.isArray(revRes.data)) {
+      setAdminReviews(revRes.data);
+    }
+    if (cacheRes?.success && cacheRes.data) {
+      setCacheStats(cacheRes.data);
+    }
+    if (usersRes?.success && Array.isArray(usersRes.data)) {
+      setSystemUsers(usersRes.data);
+    }
+    if (txRes?.success && txRes.data) {
+      setPaymentTransactions(txRes.data.transactions || []);
+      setMismatchBookings(txRes.data.mismatchBookings || []);
+      setPaymentSummary(txRes.data.summary || null);
+    }
+    if (customRes?.success && Array.isArray(customRes.data)) {
+      setCustomTourRequests(customRes.data);
+    }
+    if (auditRes?.success && auditRes.data) {
+      setAuditLogs(auditRes.data.logs || []);
+      setAuditSummary(auditRes.data.summary || null);
+    }
+    if (couponsRes?.success && Array.isArray(couponsRes.data)) {
+      setAdminCoupons(couponsRes.data);
+      setHasLoadedCoupons(true);
+    }
+  }, []);
+
   // Tải mới dữ liệu trực tiếp từ SQL Server backend (Kèm JWT Bearer Token)
   const loadDataFromSql = useCallback(async (isManual = false) => {
     if (isManual) setIsRefreshing(true);
-    const token = localStorage.getItem('twm_token') || '';
-    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
     try {
-      const requests = [
-        fetch('/api/admin/bookings', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
-        isTourAdmin
-          ? fetch('/api/admin/dashboard', { headers: authHeaders }).then((r) => r.json()).catch(() => ({}))
-          : Promise.resolve({}),
-        fetch('/api/admin/reviews', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
-        fetch('/api/cache/stats', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
-        isTourAdmin
-          ? fetch('/api/admin/users', { headers: authHeaders }).then((r) => r.json()).catch(() => ({}))
-          : Promise.resolve({}),
-        fetch('/api/admin/payments/transactions', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
-        fetch('/api/admin/custom-tours', { headers: authHeaders }).then((r) => r.json()).catch(() => ({})),
-        isTourAdmin
-          ? fetch('/api/admin/audit-logs', { headers: authHeaders }).then((r) => r.json()).catch(() => ({}))
-          : Promise.resolve({})
-      ];
-
-      const [bookingsRes, dashRes, revRes, cacheRes, usersRes, txRes, customRes, auditRes] = await Promise.all(requests);
-
-      if (bookingsRes?.success && Array.isArray(bookingsRes.data)) {
-        setLocalBookings(bookingsRes.data);
-      }
-      if (dashRes?.success && dashRes.data) {
-        setLocalDashboard(dashRes.data.summary);
-        if (dashRes.data.revenueChart && Array.isArray(dashRes.data.revenueChart)) {
-          setLocalChart(dashRes.data.revenueChart);
-        }
-      }
-      if (revRes?.success && Array.isArray(revRes.data)) {
-        setAdminReviews(revRes.data);
-      }
-      if (cacheRes?.success && cacheRes.data) {
-        setCacheStats(cacheRes.data);
-      }
-      if (usersRes?.success && Array.isArray(usersRes.data)) {
-        setSystemUsers(usersRes.data);
-      }
-      if (txRes?.success && txRes.data) {
-        setPaymentTransactions(txRes.data.transactions || []);
-        setMismatchBookings(txRes.data.mismatchBookings || []);
-        setPaymentSummary(txRes.data.summary || null);
-      }
-      if (customRes?.success && Array.isArray(customRes.data)) {
-        setCustomTourRequests(customRes.data);
-      }
-      if (auditRes?.success && auditRes.data) {
-        setAuditLogs(auditRes.data.logs || []);
-        setAuditSummary(auditRes.data.summary || null);
-      }
+      const results = await fetchAdminSnapshot(isTourAdmin);
+      applySnapshot(results);
     } catch (err) {
       console.error('[AdminDashboard] Lỗi tải dữ liệu SQL Server:', err);
     } finally {
@@ -136,12 +167,12 @@ export function AdminDashboard({
         setTimeout(() => setIsRefreshing(false), 400);
       }
     }
-  }, [isTourAdmin]);
+  }, [isTourAdmin, applySnapshot]);
 
   // Super Admin: Cập nhật vai trò tài khoản trong SQL Server (2.2)
   const handleUpdateUserRole = async (userId, nextRole) => {
     if (!isTourAdmin) {
-      alert('Truy cập trái quyền: Chỉ Super Admin mới có quyền thay đổi vai trò tài khoản!');
+      setOpsBanner({ type: 'error', text: 'Truy cập trái quyền: Chỉ Super Admin mới có quyền thay đổi vai trò tài khoản!' });
       return;
     }
     const token = localStorage.getItem('twm_token') || '';
@@ -162,39 +193,40 @@ export function AdminDashboard({
         setRoleUpdateMsg(json.message);
         setTimeout(() => setRoleUpdateMsg(''), 4000);
       } else {
-        alert(json.message || 'Không thể cập nhật vai trò người dùng.');
+        setOpsBanner({ type: 'error', text: json.message || 'Không thể cập nhật vai trò người dùng.' });
       }
-    } catch (err) {
-      alert('Lỗi kết nối khi cập nhật phân quyền người dùng.');
+    } catch {
+      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi cập nhật phân quyền người dùng.' });
     }
   };
 
-  // Đồng bộ khi props từ cha thay đổi
-  useEffect(() => {
-    if (bookings && bookings.length > 0) setLocalBookings(bookings);
-  }, [bookings]);
-
-  useEffect(() => {
-    if (dashboardSummary) setLocalDashboard(dashboardSummary);
-  }, [dashboardSummary]);
-
-  useEffect(() => {
-    if (revenueChart && revenueChart.length > 0) setLocalChart(revenueChart);
-  }, [revenueChart]);
-
   // Luôn nạp mới dữ liệu từ SQL Server khi mở trang Admin
   useEffect(() => {
-    loadDataFromSql(false);
-  }, [loadDataFromSql]);
+    let mounted = true;
+    fetchAdminSnapshot(isTourAdmin)
+      .then((results) => {
+        if (mounted) applySnapshot(results);
+      })
+      .catch((err) => {
+        console.error('[AdminDashboard] Lỗi tải dữ liệu ban đầu:', err);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [isTourAdmin, applySnapshot]);
+
+  const effectiveBookings = hasLoadedBookings ? localBookings : bookings;
+  const effectiveDashboard = localDashboard ?? dashboardSummary;
+  const effectiveChart = localChart.length > 0 ? localChart : revenueChart;
+  const effectiveCoupons = hasLoadedCoupons ? adminCoupons : coupons;
 
   // Tính toán dữ liệu biểu đồ doanh thu 6 tháng gần nhất từ SQL
   const computedChart = useMemo(() => {
-    if (localChart && Array.isArray(localChart) && localChart.length > 0) {
-      return localChart;
+    if (effectiveChart && Array.isArray(effectiveChart) && effectiveChart.length > 0) {
+      return effectiveChart;
     }
-    // Fallback: gom nhóm theo tháng từ localBookings
     const monthMap = {};
-    localBookings.forEach((b) => {
+    effectiveBookings.forEach((b) => {
       if (['PAID', 'CONFIRMED', 'COMPLETED', 'IN_TOUR'].includes(b.status) && b.createdAt) {
         const d = new Date(b.createdAt);
         const m = d.getMonth() + 1;
@@ -214,7 +246,7 @@ export function AdminDashboard({
         label: `${millions} triệu`
       };
     });
-  }, [localChart, localBookings]);
+  }, [effectiveChart, effectiveBookings]);
 
   // Tìm giá trị max để scale cột biểu đồ cân đối và tìm tháng đạt kỷ lục
   const { maxVal, topMonthIndex } = useMemo(() => {
@@ -240,19 +272,19 @@ export function AdminDashboard({
   }, [computedChart]);
 
   // Thống kê tổng số liệu
-  const totalRevenue = localDashboard?.totalRevenue ?? localBookings
+  const totalRevenue = effectiveDashboard?.totalRevenue ?? effectiveBookings
     .filter((b) => ['CONFIRMED', 'PAID', 'COMPLETED', 'IN_TOUR'].includes(b.status))
     .reduce((sum, b) => sum + Number(b.finalAmount || 0), 0);
 
-  const totalBookings = localDashboard?.totalBookings ?? localBookings.length;
-  const completedCount = localDashboard?.completedBookings ?? localBookings.filter((b) => b.status === 'COMPLETED').length;
-  const cancelledCount = localDashboard?.cancelledBookings ?? localBookings.filter((b) => b.status === 'CANCELLED' || b.status === 'REFUNDED').length;
-  const cancellationRate = localDashboard?.cancellationRate ?? (totalBookings > 0 ? ((cancelledCount / totalBookings) * 100).toFixed(1) : 0);
-  const activeTourCount = localDashboard?.activeTours ?? tours.length;
+  const totalBookings = effectiveDashboard?.totalBookings ?? effectiveBookings.length;
+  const completedCount = effectiveDashboard?.completedBookings ?? effectiveBookings.filter((b) => b.status === 'COMPLETED').length;
+  const cancelledCount = effectiveDashboard?.cancelledBookings ?? effectiveBookings.filter((b) => b.status === 'CANCELLED' || b.status === 'REFUNDED').length;
+  const cancellationRate = effectiveDashboard?.cancellationRate ?? (totalBookings > 0 ? ((cancelledCount / totalBookings) * 100).toFixed(1) : 0);
+  const activeTourCount = effectiveDashboard?.activeTours ?? tours.length;
 
   // Lọc danh sách đơn đặt theo ô tìm kiếm và trạng thái
   const filteredBookings = useMemo(() => {
-    return localBookings.filter((b) => {
+    return effectiveBookings.filter((b) => {
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
@@ -264,7 +296,7 @@ export function AdminDashboard({
       const matchesStatus = statusFilter === 'all' || b.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [localBookings, searchQuery, statusFilter]);
+  }, [effectiveBookings, searchQuery, statusFilter]);
 
   // Cập nhật trạng thái đơn đặt
   const handleStatusChange = async (bookingId, newStatus) => {
@@ -367,7 +399,7 @@ export function AdminDashboard({
         .replace(/>/g, '&gt;');
     const win = window.open('', '_blank', 'width=820,height=740');
     if (!win) {
-      alert('Trình duyệt đang chặn cửa sổ popup in hóa đơn. Vui lòng cho phép popup!');
+      setOpsBanner({ type: 'error', text: 'Trình duyệt đang chặn cửa sổ popup in hóa đơn. Vui lòng cho phép popup!' });
       return;
     }
     win.document.write(`
@@ -593,20 +625,31 @@ export function AdminDashboard({
     }
   };
 
-  // Thao tác ẩn / hiện đánh giá (Review Moderation)
+  // Thao tác ẩn / hiện đánh giá (Review Moderation - Chỉ Super Admin)
   const handleToggleReviewVisibility = async (review) => {
+    const token = localStorage.getItem('twm_token') || '';
     const nextState = !review.isVisible;
-    setAdminReviews((prev) =>
-      prev.map((r) => (r.id === review.id ? { ...r, isVisible: nextState } : r))
-    );
     try {
-      await fetch(`/api/admin/reviews/${review.id}/visibility`, {
+      const res = await fetch(`/api/admin/reviews/${review.id}/visibility`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ isVisible: nextState })
       });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAdminReviews((prev) =>
+          prev.map((r) => (r.id === review.id ? { ...r, isVisible: nextState } : r))
+        );
+        setOpsBanner({ type: 'success', text: data.message });
+      } else {
+        setOpsBanner({ type: 'error', text: data.message || 'Không có quyền kiểm duyệt đánh giá' });
+      }
     } catch (err) {
       console.error('[handleToggleReviewVisibility] Lỗi:', err);
+      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi kiểm duyệt đánh giá.' });
     }
   };
 
@@ -616,20 +659,24 @@ export function AdminDashboard({
     setReplyText(review.adminReply || '');
   };
 
-  // Gửi phản hồi chính thức từ Admin
+  // Gửi phản hồi chính thức từ Admin / Staff
   const handleSubmitReply = async (e) => {
     e.preventDefault();
     if (!replyingReview || !replyText.trim()) return;
 
+    const token = localStorage.getItem('twm_token') || '';
     setIsSubmittingReply(true);
     try {
       const res = await fetch(`/api/admin/reviews/${replyingReview.id}/reply`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ reply: replyText.trim() })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setAdminReviews((prev) =>
           prev.map((r) =>
             r.id === replyingReview.id
@@ -642,18 +689,121 @@ export function AdminDashboard({
           )
         );
         setReplyingReview(null);
+        setOpsBanner({ type: 'success', text: data.message || 'Đã gửi phản hồi chính thức thành công!' });
+      } else {
+        setOpsBanner({ type: 'error', text: data.message || 'Không thể gửi phản hồi.' });
       }
     } catch (err) {
       console.error('[handleSubmitReply] Lỗi:', err);
+      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi gửi phản hồi.' });
     } finally {
       setIsSubmittingReply(false);
+    }
+  };
+
+  // CRUD Coupons trên SQL Server
+  const handleCreateCoupon = async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem('twm_token') || '';
+    setCouponSubmitting(true);
+    setOpsBanner(null);
+    try {
+      const res = await fetch('/api/admin/coupons', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          ...newCoupon,
+          discountValue: Number(newCoupon.discountValue),
+          minOrder: Number(newCoupon.minOrder),
+          maxDiscount: newCoupon.discountType === 'PERCENTAGE' ? Number(newCoupon.maxDiscount || 0) : null,
+          usageLimit: Number(newCoupon.usageLimit || 200)
+        })
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setOpsBanner({ type: 'success', text: json.message });
+        setNewCoupon({
+          code: '',
+          discountType: 'PERCENTAGE',
+          discountValue: '10',
+          minOrder: '0',
+          maxDiscount: '1000000',
+          usageLimit: '200',
+          endDate: '2027-12-31'
+        });
+        await loadDataFromSql(false);
+      } else {
+        setOpsBanner({ type: 'error', text: json.message || 'Không thể tạo mã khuyến mãi' });
+      }
+    } catch {
+      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi tạo mã giảm giá.' });
+    } finally {
+      setCouponSubmitting(false);
+    }
+  };
+
+  const handleToggleCoupon = async (coupon) => {
+    const token = localStorage.getItem('twm_token') || '';
+    const targetId = coupon.couponId || coupon.code;
+    try {
+      const res = await fetch(`/api/admin/coupons/${encodeURIComponent(targetId)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ isActive: !coupon.isActive })
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setOpsBanner({ type: 'success', text: `Đã ${!coupon.isActive ? 'kích hoạt' : 'tạm dừng'} mã ${coupon.code}` });
+        await loadDataFromSql(false);
+      } else {
+        setOpsBanner({ type: 'error', text: json.message || 'Không thể cập nhật mã giảm giá' });
+      }
+    } catch {
+      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi cập nhật coupon.' });
+    }
+  };
+
+  // Điều chỉnh sức chứa & trạng thái lịch trình (Inventory Control)
+  const handleUpdateSchedule = async (schedule, nextMaxCap, nextStatus) => {
+    const token = localStorage.getItem('twm_token') || '';
+    setUpdatingScheduleId(schedule.id);
+    setOpsBanner(null);
+    try {
+      const res = await fetch(`/api/admin/schedules/${encodeURIComponent(schedule.id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          maxCapacity: nextMaxCap !== undefined ? Number(nextMaxCap) : undefined,
+          status: nextStatus
+        })
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setOpsBanner({ type: 'success', text: json.message });
+        if (onRefreshTours) await onRefreshTours();
+      } else {
+        setOpsBanner({ type: 'error', text: json.message || 'Không thể cập nhật suất đặt lịch trình.' });
+      }
+    } catch {
+      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi cập nhật lịch khởi hành.' });
+    } finally {
+      setUpdatingScheduleId('');
     }
   };
 
   // Xóa toàn bộ Cache (Flush Cache - Chỉ dành cho Super Admin)
   const handleFlushCache = async () => {
     if (!isTourAdmin) {
-      alert('Truy cập trái quyền: Chỉ Super Admin mới có quyền xóa Cache hệ thống!');
+      setOpsBanner({ type: 'error', text: 'Truy cập trái quyền: Chỉ Super Admin mới có quyền xóa Cache hệ thống!' });
       return;
     }
     const token = localStorage.getItem('twm_token') || '';
@@ -664,14 +814,17 @@ export function AdminDashboard({
       });
       const json = await res.json();
       if (!res.ok) {
-        alert(json.message || 'Không có quyền xóa Cache');
+        setOpsBanner({ type: 'error', text: json.message || 'Không có quyền xóa Cache' });
         return;
       }
-      const statsRes = await fetch('/api/cache/stats').then((r) => r.json());
+      const statsRes = await fetch('/api/cache/stats', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      }).then((r) => r.json());
       if (statsRes.success) setCacheStats(statsRes.data);
-      alert('Đã dọn dẹp toàn bộ bộ nhớ đệm (Flush Cache) thành công!');
+      setOpsBanner({ type: 'success', text: 'Đã dọn dẹp toàn bộ bộ nhớ đệm (Flush Cache) thành công!' });
     } catch (err) {
       console.error('[handleFlushCache] Lỗi:', err);
+      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi xóa bộ nhớ đệm.' });
     }
   };
 
@@ -934,7 +1087,7 @@ export function AdminDashboard({
               <span className="bento-label">Tổng doanh thu thực nhận</span>
               <h3 className="bento-val-hero">{totalRevenue.toLocaleString('vi-VN')} đ</h3>
               <p className="bento-desc text-slate-300">
-                Ghi nhận từ {localBookings.filter(b => ['CONFIRMED', 'PAID', 'COMPLETED', 'IN_TOUR'].includes(b.status)).length} đơn hàng đã hoàn tất thanh toán
+                Ghi nhận từ {effectiveBookings.filter(b => ['CONFIRMED', 'PAID', 'COMPLETED', 'IN_TOUR'].includes(b.status)).length} đơn hàng đã hoàn tất thanh toán
               </p>
             </div>
           </div>
@@ -1086,7 +1239,7 @@ export function AdminDashboard({
         >
           <ShoppingBag size={16} />
           <span>Quản lý Đơn đặt tour</span>
-          <span className="tab-counter-pill">{localBookings.length}</span>
+          <span className="tab-counter-pill">{effectiveBookings.length}</span>
         </button>
 
         {isTourAdmin && (
@@ -1115,7 +1268,7 @@ export function AdminDashboard({
           >
             <Tag size={16} />
             <span>Khuyến mãi & Coupons</span>
-            <span className="tab-counter-pill">{coupons.length}</span>
+            <span className="tab-counter-pill">{effectiveCoupons.length}</span>
           </button>
         )}
 
@@ -1541,19 +1694,36 @@ export function AdminDashboard({
                   <th>Đã Đặt</th>
                   <th>Còn Lại</th>
                   <th>Tình Trạng</th>
+                  {isTourAdmin && <th>Điều chỉnh (SQL)</th>}
                 </tr>
               </thead>
               <tbody>
                 {tours.flatMap((t) =>
                   t.schedules.map((s) => {
                     const remaining = s.maxCapacity - s.bookedSlots;
-                    const percent = Math.round((s.bookedSlots / s.maxCapacity) * 100);
+                    const percent = Math.min(100, Math.round((s.bookedSlots / Math.max(1, s.maxCapacity)) * 100));
+                    const isDbSchedule = String(s.id).startsWith('dbsch-');
+                    const draftCap = scheduleCapDraft[s.id] ?? s.maxCapacity;
                     return (
                       <tr key={s.id}>
                         <td><strong>{t.title}</strong></td>
                         <td>{s.departureDate}</td>
                         <td>{s.returnDate}</td>
-                        <td>{s.maxCapacity} chỗ</td>
+                        <td>
+                          {isTourAdmin && isDbSchedule ? (
+                            <input
+                              type="number"
+                              min={Math.max(1, s.bookedSlots)}
+                              value={draftCap}
+                              onChange={(e) =>
+                                setScheduleCapDraft((prev) => ({ ...prev, [s.id]: e.target.value }))
+                              }
+                              style={{ width: '72px', padding: '4px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 700 }}
+                            />
+                          ) : (
+                            `${s.maxCapacity} chỗ`
+                          )}
+                        </td>
                         <td>
                           <div className="slot-progress-cell">
                             <span>{s.bookedSlots} chỗ ({percent}%)</span>
@@ -1567,16 +1737,50 @@ export function AdminDashboard({
                         </td>
                         <td>
                           <strong className={remaining <= 3 ? 'text-rose' : 'text-emerald'}>
-                            {remaining} chỗ
+                            {Math.max(0, remaining)} chỗ
                           </strong>
                         </td>
                         <td>
-                          {remaining <= 0 ? (
+                          {s.status === 'CANCELLED' ? (
+                            <span className="badge badge-rose">Tạm đóng</span>
+                          ) : remaining <= 0 ? (
                             <span className="badge badge-rose">Hết chỗ</span>
                           ) : (
                             <span className="badge badge-emerald">Đang mở bán</span>
                           )}
                         </td>
+                        {isTourAdmin && (
+                          <td>
+                            {isDbSchedule ? (
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  disabled={updatingScheduleId === s.id}
+                                  onClick={() => handleUpdateSchedule(s, draftCap, undefined)}
+                                >
+                                  Lưu chỗ
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  disabled={updatingScheduleId === s.id}
+                                  onClick={() =>
+                                    handleUpdateSchedule(
+                                      s,
+                                      undefined,
+                                      s.status === 'CANCELLED' ? 'AVAILABLE' : 'CANCELLED'
+                                    )
+                                  }
+                                >
+                                  {s.status === 'CANCELLED' ? 'Mở bán' : 'Tạm đóng'}
+                                </button>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Mặc định</span>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })
@@ -1587,21 +1791,104 @@ export function AdminDashboard({
         </div>
       )}
 
-      {/* TAB CONTENT: COUPONS */}
+      {/* TAB CONTENT: COUPONS (CRUD THẬT VỚI SQL SERVER dbo.coupons) */}
       {activeTab === 'coupons' && (
-        <div className="admin-content-card glass-panel">
+        <div className="admin-content-card glass-panel animate-fade-in">
+          {isTourAdmin && (
+            <form onSubmit={handleCreateCoupon} style={{ marginBottom: '22px', padding: '16px', background: '#f8fafc', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+              <h4 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Plus size={16} className="text-primary-600" />
+                Tạo Mã Giảm Giá Mới (Lưu vào dbo.coupons)
+              </h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', alignItems: 'end' }}>
+                <div className="form-field" style={{ margin: 0 }}>
+                  <label>Mã Code *</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="VD: TET2027"
+                    value={newCoupon.code}
+                    onChange={(e) => setNewCoupon((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
+                    required
+                  />
+                </div>
+                <div className="form-field" style={{ margin: 0 }}>
+                  <label>Loại giảm</label>
+                  <select
+                    className="form-control"
+                    value={newCoupon.discountType}
+                    onChange={(e) => setNewCoupon((p) => ({ ...p, discountType: e.target.value }))}
+                  >
+                    <option value="PERCENTAGE">Phần trăm (%)</option>
+                    <option value="FIXED_AMOUNT">Số tiền cố định (đ)</option>
+                  </select>
+                </div>
+                <div className="form-field" style={{ margin: 0 }}>
+                  <label>Giá trị giảm *</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    min="1"
+                    value={newCoupon.discountValue}
+                    onChange={(e) => setNewCoupon((p) => ({ ...p, discountValue: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="form-field" style={{ margin: 0 }}>
+                  <label>Đơn tối thiểu (đ)</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    min="0"
+                    value={newCoupon.minOrder}
+                    onChange={(e) => setNewCoupon((p) => ({ ...p, minOrder: e.target.value }))}
+                  />
+                </div>
+                <div className="form-field" style={{ margin: 0 }}>
+                  <label>Hạn dùng</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={newCoupon.endDate}
+                    onChange={(e) => setNewCoupon((p) => ({ ...p, endDate: e.target.value }))}
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={couponSubmitting} style={{ height: '40px' }}>
+                  <Plus size={15} />
+                  <span>{couponSubmitting ? 'Đang tạo...' : 'Thêm Mã'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
           <div className="coupons-grid">
-            {coupons.map((c) => (
-              <div key={c.code} className="coupon-admin-card">
-                <div className="coupon-code-badge">
-                  <Tag size={16} />
-                  <span>{c.code}</span>
+            {effectiveCoupons.map((c) => (
+              <div key={c.code} className="coupon-admin-card" style={{ opacity: c.isActive === false ? 0.65 : 1 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <div className="coupon-code-badge" style={{ marginBottom: 0 }}>
+                    <Tag size={16} />
+                    <span>{c.code}</span>
+                  </div>
+                  <span className={`badge ${c.isActive !== false ? 'badge-emerald' : 'badge-rose'}`}>
+                    {c.isActive !== false ? 'Đang bật' : 'Tạm tắt'}
+                  </span>
                 </div>
                 <p className="coupon-desc">{c.description}</p>
                 <div className="coupon-meta">
-                  <span>Mức giảm: <strong>{c.discountType === 'PERCENTAGE' ? `${c.discountValue}%` : `${c.discountValue.toLocaleString('vi-VN')} đ`}</strong></span>
-                  <span>Đơn tối thiểu: <strong>{c.minOrder.toLocaleString('vi-VN')} đ</strong></span>
+                  <span>Mức giảm: <strong>{c.discountType === 'PERCENTAGE' ? `${c.discountValue}%` : `${Number(c.discountValue || 0).toLocaleString('vi-VN')} đ`}</strong></span>
+                  <span>Đơn tối thiểu: <strong>{Number(c.minOrder || 0).toLocaleString('vi-VN')} đ</strong></span>
+                  <span>Đã dùng: <strong>{c.usedCount || 0}/{c.usageLimit || 200}</strong></span>
                 </div>
+                {isTourAdmin && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ marginTop: '10px', width: '100%' }}
+                    onClick={() => handleToggleCoupon(c)}
+                  >
+                    {c.isActive !== false ? 'Tạm ngừng mã này' : 'Kích hoạt lại mã'}
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -2186,7 +2473,7 @@ export function AdminDashboard({
               <div className="week7-quick-picks">
                 <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>Chọn nhanh đơn để kiểm thử:</span>
                 <div className="week7-quick-pick-chips">
-                  {localBookings.slice(0, 6).map((b) => (
+                  {effectiveBookings.slice(0, 6).map((b) => (
                     <button
                       key={b.bookingCode}
                       type="button"

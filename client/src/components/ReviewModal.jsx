@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Star, Upload, CheckCircle2, ShieldCheck, Image, Trash2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Star, CheckCircle2, ShieldCheck, Image, Trash2, AlertCircle } from 'lucide-react';
 
 const SAMPLE_PHOTO_PRESETS = [
   'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=600&q=80',
@@ -13,6 +13,15 @@ export function ReviewModal({ booking, onClose, onSubmitReview }) {
   const [comment, setComment] = useState('');
   const [photos, setPhotos] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const handleAddSamplePhoto = (url) => {
     if (!photos.includes(url)) {
@@ -26,8 +35,9 @@ export function ReviewModal({ booking, onClose, onSubmitReview }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
     if (!comment.trim()) {
-      alert('Vui lòng chia sẻ cảm nghĩ của bạn về chuyến đi');
+      setSubmitError('Vui lòng chia sẻ cảm nghĩ của bạn về chuyến đi');
       return;
     }
 
@@ -37,13 +47,13 @@ export function ReviewModal({ booking, onClose, onSubmitReview }) {
         bookingId: booking.id || booking.bookingCode,
         tourId: booking.tourId || booking.tour_id,
         rating,
-        comment,
+        comment: comment.trim(),
         authorName: booking.contactName || booking.contact_name || 'Khách Du Lịch',
         photos
       });
       onClose();
     } catch (err) {
-      alert(err.message || 'Không thể gửi đánh giá');
+      setSubmitError(err.message || 'Không thể gửi đánh giá');
     } finally {
       setIsSubmitting(false);
     }
@@ -161,6 +171,13 @@ export function ReviewModal({ booking, onClose, onSubmitReview }) {
               </div>
             )}
           </div>
+
+            {submitError && (
+              <div className="coupon-error-msg" style={{ marginBottom: '12px', padding: '10px 12px', background: '#fff1f2', borderRadius: '10px', border: '1px solid #fecdd3' }}>
+                <AlertCircle size={15} />
+                <span>{submitError}</span>
+              </div>
+            )}
 
           <div className="review-footer-actions">
             <button type="button" className="btn btn-outline" onClick={onClose}>

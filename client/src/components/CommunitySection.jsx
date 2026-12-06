@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Heart, MessageCircle, Share2, Sparkles, Plus, Compass,
-  MapPin, Calendar, CheckCircle2, ChevronRight, X, Send,
-  Bookmark, User, Tag, Lightbulb, Image as ImageIcon, Flame
+  CheckCircle2, ChevronRight, X, Send, Lightbulb, AlertCircle
 } from 'lucide-react';
 import { useLocale } from '../context/LocaleContext';
 
@@ -13,7 +12,7 @@ export function CommunitySection({
   onSelectTour,
   completedBookings = []
 }) {
-  const { t, formatPrice } = useLocale();
+  const { formatPrice } = useLocale();
   const [posts, setPosts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedTag, setSelectedTag] = useState('ALL');
@@ -22,9 +21,7 @@ export function CommunitySection({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [likedPosts, setLikedPosts] = useState(new Set());
 
-  // Load posts from SQL Server
-  const loadPosts = async () => {
-    setIsLoading(true);
+  const reloadPosts = useCallback(async () => {
     try {
       const res = await fetch('/api/community/posts');
       const json = await res.json();
@@ -36,29 +33,110 @@ export function CommunitySection({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadPosts();
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/community/posts');
+        const json = await res.json();
+        if (active && json.success && Array.isArray(json.data)) {
+          setPosts(json.data);
+        }
+      } catch (err) {
+        console.error('[Community] Lỗi tải bài viết:', err);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!authUser) {
+      return;
+    }
+    const token = localStorage.getItem('twm_token') || '';
+    if (!token) return;
+    let active = true;
+    fetch('/api/community/my-likes', {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((r) => r.json())
+      .then((json) => {
+        if (active && json.success && Array.isArray(json.data)) {
+          setLikedPosts(new Set(json.data));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authUser]);
 
   const handleLike = async (postId, e) => {
     if (e) e.stopPropagation();
-    if (likedPosts.has(postId)) {
-      showToast('Bạn đã thả tim bài viết này rồi!');
+    if (!authUser) {
+      if (showToast) showToast('Vui lòng đăng nhập để thích bài viết!');
+      if (openAuth) openAuth();
       return;
     }
 
-    setLikedPosts((prev) => new Set(prev).add(postId));
+    const token = localStorage.getItem('twm_token') || '';
+    const wasLiked = likedPosts.has(postId);
+
+    setLikedPosts((prev) => {
+      const next = new Set(prev);
+      if (wasLiked) next.delete(postId);
+      else next.add(postId);
+      return next;
+    });
     setPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, likesCount: p.likesCount + 1 } : p))
+      prev.map((p) =>
+        p.id === postId
+          ? { ...p, likesCount: Math.max(0, p.likesCount + (wasLiked ? -1 : 1)) }
+          : p
+      )
     );
 
     try {
-      await fetch(`/api/community/posts/${postId}/like`, { method: 'POST' });
-      showToast('Đã thả tim bài viết!');
+      const res = await fetch(`/api/community/posts/${encodeURIComponent(postId)}/like`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setPosts((prev) =>
+          prev.map((p) => (p.id === postId ? { ...p, likesCount: json.likesCount } : p))
+        );
+        if (readingPost && (readingPost.id === postId || `post-${readingPost.postId}` === postId)) {
+          setReadingPost((prev) => (prev ? { ...prev, likesCount: json.likesCount } : prev));
+        }
+        if (showToast) {
+          showToast(json.liked ? 'Đã thả tim bài viết!' : 'Đã bỏ thích bài viết.');
+        }
+      } else {
+        throw new Error(json.message);
+      }
     } catch {
-      // rollback if failed
+      // rollback on failure
+      setLikedPosts((prev) => {
+        const next = new Set(prev);
+        if (wasLiked) next.add(postId);
+        else next.delete(postId);
+        return next;
+      });
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? { ...p, likesCount: Math.max(0, p.likesCount + (wasLiked ? 1 : -1)) }
+            : p
+        )
+      );
+      if (showToast) showToast('Không thể cập nhật lượt thích. Vui lòng thử lại!');
     }
   };
 
@@ -485,8 +563,8 @@ export function CommunitySection({
             onClose={() => setShowCreateModal(false)}
             onSuccess={() => {
               setShowCreateModal(false);
-              loadPosts();
-              showToast('Bài viết nhật ký hành trình của bạn đã được xuất bản công khai!');
+              reloadPosts();
+              if (showToast) showToast('Bài viết nhật ký hành trình của bạn đã được xuất bản công khai!');
             }}
             authUser={authUser}
             completedBookings={completedBookings}
@@ -526,13 +604,17 @@ function StoryDetailModal({
       return;
     }
 
+    const token = localStorage.getItem('twm_token') || '';
     setIsSubmittingComment(true);
     const postIdClean = String(post.id || post.postId).replace(/^post-/, '');
 
     try {
       const res = await fetch(`/api/community/posts/${postIdClean}/comments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
           content: commentText.trim(),
           authorName: authUser.fullName || authUser.email?.split('@')[0],
@@ -541,13 +623,15 @@ function StoryDetailModal({
         })
       });
       const json = await res.json();
-      if (json.success && json.data) {
-        setComments([json.data, ...comments]);
+      if (res.ok && json.success && json.data) {
+        setComments((prev) => [json.data, ...prev]);
         setCommentText('');
-        showToast('Đã gửi bình luận thành công!');
+        if (showToast) showToast('Đã gửi bình luận thành công!');
+      } else {
+        if (showToast) showToast(json.message || 'Không thể gửi bình luận');
       }
     } catch {
-      showToast('Lỗi gửi bình luận');
+      if (showToast) showToast('Lỗi gửi bình luận');
     } finally {
       setIsSubmittingComment(false);
     }
@@ -718,19 +802,25 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
   );
   const [tripBadge, setTripBadge] = useState('Đã hoàn thành chuyến đi thực tế');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError('');
     if (!title.trim() || !content.trim()) {
-      alert('Vui lòng điền tiêu đề và nội dung bài viết!');
+      setFormError('Vui lòng điền tiêu đề và nội dung bài viết!');
       return;
     }
 
+    const token = localStorage.getItem('twm_token') || '';
     setIsSubmitting(true);
     try {
       const res = await fetch('/api/community/posts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
           title: title.trim(),
           summary: summary.trim() || title.trim(),
@@ -751,13 +841,13 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
       });
 
       const json = await res.json();
-      if (json.success) {
+      if (res.ok && json.success) {
         onSuccess();
       } else {
-        alert(json.message || 'Lỗi đăng bài viết');
+        setFormError(json.message || 'Lỗi đăng bài viết');
       }
     } catch {
-      alert('Lỗi kết nối khi đăng bài');
+      setFormError('Lỗi kết nối khi đăng bài');
     } finally {
       setIsSubmitting(false);
     }
@@ -872,6 +962,13 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
               />
             </div>
           </div>
+
+          {formError && (
+            <div className="coupon-error-msg" style={{ marginBottom: '12px', padding: '10px 12px', background: '#fff1f2', borderRadius: '10px', border: '1px solid #fecdd3' }}>
+              <AlertCircle size={15} />
+              <span>{formError}</span>
+            </div>
+          )}
 
           <div className="create-story-footer">
             <button type="button" className="btn btn-outline" onClick={onClose}>

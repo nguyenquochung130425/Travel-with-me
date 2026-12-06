@@ -1,210 +1,194 @@
-import React, { useState, useEffect } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  ArrowRight,
-  Compass,
-  ShieldCheck,
-  Sparkles,
-  Headphones,
-  MapPin
-} from 'lucide-react';
+import React from 'react';
+import { Search, MapPin, Calendar, DollarSign, Compass, ShieldCheck, Award, Sparkles, TrendingUp } from 'lucide-react';
 
-const HERO_SLIDES = [
-  {
-    id: 'slide-1',
-    tag: 'KHÁM PHÁ VIỆT NAM KỲ VĨ',
-    title: 'Đi để chạm – Sống trọn từng khoảnh khắc.',
-    subtitle:
-      'Hành trình du lịch bản địa chọn lọc, dịch vụ tận tâm, lịch trình linh hoạt và trải nghiệm văn hóa chân thực nhất khắp ba miền.',
-    image:
-      'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1800&q=85',
-    destinationFilter: 'all'
-  },
-  {
-    id: 'slide-2',
-    tag: 'TUYỆT TÁC DI SẢN THIÊN NHIÊN',
-    title: 'Du thuyền Vịnh Hạ Long – Đêm giữa kỳ quan.',
-    subtitle:
-      'Thức giấc giữa làn nước ngọc bích, chèo kayak xuyên hang sáng tối và thưởng thức tiệc hải sản 5 sao trên boong tàu.',
-    image:
-      'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1800&q=85',
-    destinationFilter: 'Hạ Long'
-  },
-  {
-    id: 'slide-3',
-    tag: 'CON ĐƯỜNG DI SẢN MIỀN TRUNG',
-    title: 'Đà Nẵng – Hội An – Cố đô Huế mộng mơ.',
-    subtitle:
-      'Dạo bước dưới ánh đèn lồng phố Hội, chạm tay vào Cầu Vàng Bà Nà Hills và lắng nghe nhịp thở trầm mặc nơi Hoàng thành Huế.',
-    image:
-      'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=1800&q=85',
-    destinationFilter: 'Đà Nẵng'
-  }
-];
-
-const MARQUEE_ITEMS = [
-  'CAM KẾT GIÁ TỐT NHẤT',
-  'ĐỔI LỊCH KHỞI HÀNH LINH HOẠT',
-  'TƯ VẤN & ĐỒNG HÀNH 24/7',
-  'THANH TOÁN BẢO MẬT VIETQR & VNPAY',
-  'HƯỚNG DẪN VIÊN BẢN ĐỊA TẬN TÂM',
-  'VÉ ĐIỆN TỬ QR TỨC THÌ'
-];
-
-const TRUST_FEATURES = [
-  {
-    icon: Compass,
-    title: 'Lịch trình chọn lọc',
-    desc: 'Điểm đến độc đáo, trải nghiệm sâu sắc'
-  },
-  {
-    icon: Sparkles,
-    title: 'Chi phí minh bạch',
-    desc: 'Báo giá trọn gói, không phụ thu ẩn'
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Bảo hiểm toàn diện',
-    desc: 'An tâm tuyệt đối trên mọi cung đường'
-  },
-  {
-    icon: Headphones,
-    title: 'Hỗ trợ tận tâm 24/7',
-    desc: 'Đồng hành xuyên suốt chuyến đi'
-  }
-];
-
-export function HeroSection({ onSearch, onScrollToCustomTour }) {
-  const [activeSlide, setActiveSlide] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, 6500);
-    return () => clearInterval(timer);
-  }, []);
-
-  const current = HERO_SLIDES[activeSlide];
-
-  const handlePrev = () => {
-    setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+export function HeroSection({ filters, setFilters, onSearch }) {
+  const handleInputChange = (field, value) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleNext = () => {
-    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+  const handleQuickDestination = (dest) => {
+    setFilters((prev) => ({ ...prev, destinationCity: dest }));
+    if (onSearch) onSearch();
   };
 
   return (
-    <section className="home-hero-wrapper">
-      {/* 1. Main Scenic Hero Slider */}
-      <div className="home-hero-banner">
-        <img
-          src={current.image}
-          alt={current.title}
-          className="home-hero-bg-image"
-        />
-        <div className="home-hero-overlay" />
+    <section className="hero-section">
+      {/* Dynamic Ambient Background Glows */}
+      <div className="hero-backdrop-glow hero-glow-1"></div>
+      <div className="hero-backdrop-glow hero-glow-2"></div>
+      
+      <div className="container hero-content">
+        {/* Badges on top */}
+        <div className="hero-top-badges animate-fade-in">
+          <span className="hero-pill hero-pill-premium">
+            <Award size={15} className="text-amber" />
+            <span>Nền tảng đặt tour trực tuyến số 1 Việt Nam</span>
+          </span>
+          <span className="hero-pill">
+            <ShieldCheck size={15} className="text-emerald" />
+            <span>Cam kết giữ chỗ 100% & Hoàn tiền linh hoạt</span>
+          </span>
+          <span className="hero-pill hero-pill-hot hidden-mobile">
+            <Sparkles size={14} className="text-cyan" />
+            <span>Ưu đãi mùa lễ hội tới 30%</span>
+          </span>
+        </div>
 
-        {/* Left / Right Slide Arrows */}
-        <button
-          type="button"
-          className="home-hero-nav-arrow prev"
-          onClick={handlePrev}
-          aria-label="Slide trước"
-        >
-          <ChevronLeft size={20} />
-        </button>
-        <button
-          type="button"
-          className="home-hero-nav-arrow next"
-          onClick={handleNext}
-          aria-label="Slide tiếp theo"
-        >
-          <ChevronRight size={20} />
-        </button>
+        {/* Main Title with Majestic Typography */}
+        <h1 className="hero-title animate-fade-in">
+          Khám Phá Vẻ Đẹp Việt Nam <br />
+          <span className="hero-title-gradient">Cùng Những Hành Trình Độc Bản</span>
+        </h1>
+        <p className="hero-subtitle animate-fade-in">
+          Tận hưởng kỳ nghỉ sang trọng trên du thuyền Hạ Long 5 sao, chạm tay vào đỉnh Fansipan hùng vĩ 
+          hay đắm mình trong làn nước ngọc bích Phú Quốc với dịch vụ chuẩn quốc tế.
+        </p>
 
-        <div className="container home-hero-inner">
-          <div className="home-hero-text-box">
-            <span className="home-hero-kicker-pill">
-              <MapPin size={13} />
-              <span>{current.tag}</span>
-            </span>
-
-            <h1 className="home-hero-heading">{current.title}</h1>
-
-            <p className="home-hero-desc">{current.subtitle}</p>
-
-            <div className="home-hero-actions">
-              <button
-                type="button"
-                className="home-btn-primary"
-                onClick={() => onSearch && onSearch()}
-              >
-                <span>Khám phá tour ngay</span>
-                <ArrowRight size={16} />
-              </button>
-              <button
-                type="button"
-                className="home-btn-glass"
-                onClick={() => {
-                  if (onScrollToCustomTour) {
-                    onScrollToCustomTour();
-                  } else {
-                    const el = document.getElementById('custom-tour-section');
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  }
-                }}
-              >
-                <span>Thiết kế tour riêng</span>
-              </button>
+        {/* Smart Multi-Filter Floating Box */}
+        <div className="hero-filter-card glass-panel animate-fade-in">
+          <div className="filter-grid">
+            {/* Điểm khởi hành */}
+            <div className="filter-field">
+              <label className="field-label">
+                <MapPin size={16} className="text-primary" />
+                <span>Điểm khởi hành</span>
+              </label>
+              <div className="field-select-wrapper">
+                <select
+                  className="field-input"
+                  value={filters.departureCity}
+                  onChange={(e) => handleInputChange('departureCity', e.target.value)}
+                >
+                  <option value="all">Tất cả điểm đi</option>
+                  <option value="Hà Nội">Hà Nội</option>
+                  <option value="TP.HCM">TP. Hồ Chí Minh</option>
+                  <option value="Đà Nẵng">Đà Nẵng</option>
+                </select>
+              </div>
             </div>
 
-            {/* Slide Indicators */}
-            <div className="home-hero-dots">
-              {HERO_SLIDES.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={`home-hero-dot ${idx === activeSlide ? 'active' : ''}`}
-                  onClick={() => setActiveSlide(idx)}
-                  aria-label={`Chuyển tới slide ${idx + 1}`}
-                />
-              ))}
+            {/* Điểm đến */}
+            <div className="filter-field">
+              <label className="field-label">
+                <Compass size={16} className="text-primary" />
+                <span>Điểm đến mơ ước</span>
+              </label>
+              <div className="field-select-wrapper">
+                <select
+                  className="field-input"
+                  value={filters.destinationCity}
+                  onChange={(e) => handleInputChange('destinationCity', e.target.value)}
+                >
+                  <option value="all">Tất cả điểm đến</option>
+                  <option value="Hạ Long">Vịnh Hạ Long</option>
+                  <option value="Đà Nẵng">Đà Nẵng - Hội An</option>
+                  <option value="Sa Pa">Sa Pa - Fansipan</option>
+                  <option value="Phú Quốc">Đảo Ngọc Phú Quốc</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Ngày khởi hành */}
+            <div className="filter-field">
+              <label className="field-label">
+                <Calendar size={16} className="text-primary" />
+                <span>Ngày đi dự kiến</span>
+              </label>
+              <input
+                type="date"
+                className="field-input"
+                value={filters.departureDate || ''}
+                onChange={(e) => handleInputChange('departureDate', e.target.value)}
+              />
+            </div>
+
+            {/* Mức giá */}
+            <div className="filter-field">
+              <label className="field-label">
+                <DollarSign size={16} className="text-primary" />
+                <span>Mức ngân sách</span>
+              </label>
+              <div className="field-select-wrapper">
+                <select
+                  className="field-input"
+                  value={filters.priceRange}
+                  onChange={(e) => handleInputChange('priceRange', e.target.value)}
+                >
+                  <option value="all">Mọi mức giá</option>
+                  <option value="under_4m">Dưới 4.000.000 đ</option>
+                  <option value="4m_6m">4.000.000 đ - 6.000.000 đ</option>
+                  <option value="above_6m">Trên 6.000.000 đ</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Action Search Button */}
+            <div className="filter-action-box">
+              <button className="btn btn-accent btn-search-hero" onClick={onSearch}>
+                <Search size={20} />
+                <span>Tìm Chuyến Đi</span>
+              </button>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* 2. Blue Marquee Highlights Bar */}
-      <div className="home-marquee-bar">
-        <div className="container home-marquee-inner">
-          {MARQUEE_ITEMS.map((item, idx) => (
-            <span key={idx} className="home-marquee-item">
-              <span className="home-marquee-star">✦</span>
-              <span>{item}</span>
+          {/* Quick Trending Destinations Bar */}
+          <div className="hero-quick-tags">
+            <span className="quick-tags-label">
+              <TrendingUp size={14} className="text-amber" />
+              <span>Gợi ý xu hướng:</span>
             </span>
-          ))}
+            <button
+              type="button"
+              className={`quick-tag-btn ${filters.destinationCity === 'Hạ Long' ? 'active' : ''}`}
+              onClick={() => handleQuickDestination('Hạ Long')}
+            >
+              Du thuyền Hạ Long
+            </button>
+            <button
+              type="button"
+              className={`quick-tag-btn ${filters.destinationCity === 'Phú Quốc' ? 'active' : ''}`}
+              onClick={() => handleQuickDestination('Phú Quốc')}
+            >
+              Đảo Ngọc Phú Quốc
+            </button>
+            <button
+              type="button"
+              className={`quick-tag-btn ${filters.destinationCity === 'Đà Nẵng' ? 'active' : ''}`}
+              onClick={() => handleQuickDestination('Đà Nẵng')}
+            >
+              Đà Nẵng - Cầu Vàng
+            </button>
+            <button
+              type="button"
+              className={`quick-tag-btn ${filters.destinationCity === 'Sa Pa' ? 'active' : ''}`}
+              onClick={() => handleQuickDestination('Sa Pa')}
+            >
+              Sa Pa - Fansipan
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* 3. 4-Column Trust & Service Strip */}
-      <div className="home-trust-strip">
-        <div className="container home-trust-grid">
-          {TRUST_FEATURES.map((feat, idx) => {
-            const IconComp = feat.icon;
-            return (
-              <div key={idx} className="home-trust-item">
-                <div className="home-trust-icon">
-                  <IconComp size={18} />
-                </div>
-                <div className="home-trust-text">
-                  <strong>{feat.title}</strong>
-                  <span>{feat.desc}</span>
-                </div>
-              </div>
-            );
-          })}
+        {/* Quick Highlights Stats with Modern Glass Cards */}
+        <div className="hero-stats-row">
+          <div className="stat-card">
+            <span className="stat-num">50.000+</span>
+            <span className="stat-label">Khách hàng tin chọn</span>
+          </div>
+          <div className="stat-divider"></div>
+          <div className="stat-card">
+            <span className="stat-num">4.95★</span>
+            <span className="stat-label">Đánh giá xuất sắc</span>
+          </div>
+          <div className="stat-divider"></div>
+          <div className="stat-card">
+            <span className="stat-num">100%</span>
+            <span className="stat-label">Vé điện tử QR bảo mật</span>
+          </div>
+          <div className="stat-divider"></div>
+          <div className="stat-card">
+            <span className="stat-num">24/7</span>
+            <span className="stat-label">Hỗ trợ hành trình tận tâm</span>
+          </div>
         </div>
       </div>
     </section>

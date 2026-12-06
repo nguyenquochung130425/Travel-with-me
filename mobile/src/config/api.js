@@ -440,7 +440,7 @@ export async function apiRequest(endpoint, options = {}) {
   const url = `${baseUrl}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs || 10000);
 
   try {
     const token = await AsyncStorage.getItem('twm_token');
@@ -457,10 +457,11 @@ export async function apiRequest(endpoint, options = {}) {
     });
     clearTimeout(timeoutId);
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     return {
       ok: response.ok,
       status: response.status,
+      isAuthExpired: response.status === 401,
       data,
       cacheHeader: response.headers?.get?.('x-cache') || 'MISS',
       responseTimeHeader: response.headers?.get?.('x-response-time') || null
@@ -470,7 +471,7 @@ export async function apiRequest(endpoint, options = {}) {
     return {
       ok: false,
       status: 0,
-      error: error.message || 'Network request failed',
+      error: error.name === 'AbortError' ? 'Kết nối tới máy chủ quá thời gian chờ (Timeout)' : (error.message || 'Network request failed'),
       isOffline: true
     };
   }

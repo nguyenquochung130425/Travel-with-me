@@ -66,55 +66,71 @@ export function CommunityScreen({
   };
 
   const handleLikePost = async (post) => {
-    const updatedCount = (Number(post.likes_count) || 0) + 1;
-    setPosts((prev) =>
-      prev.map((p) => (p.id === post.id ? { ...p, likes_count: updatedCount } : p))
-    );
-    if (activePost?.id === post.id) {
-      setActivePost((prev) => ({ ...prev, likes_count: updatedCount }));
+    const uid = currentUser?.userId || currentUser?.id;
+    if (!currentUser || !uid) {
+      Alert.alert('Yêu cầu đăng nhập', 'Vui lòng đăng nhập ở tab Tài Khoản để thích bài viết.');
+      return;
     }
-    await apiRequest(`/api/community/posts/${post.id}/like`, {
+    const res = await apiRequest(`/api/community/posts/${post.id}/like`, {
       method: 'POST',
-      body: JSON.stringify({ userId: currentUser?.id || '3' })
+      body: JSON.stringify({ userId: uid })
     });
+    if (res.ok && res.data?.success) {
+      const nextCount = Number(res.data.likesCount ?? post.likes_count ?? 0);
+      setPosts((prev) =>
+        prev.map((p) => (p.id === post.id ? { ...p, likes_count: nextCount, likesCount: nextCount } : p))
+      );
+      if (activePost?.id === post.id) {
+        setActivePost((prev) => ({ ...prev, likes_count: nextCount, likesCount: nextCount }));
+      }
+    }
   };
 
   const handleSendComment = async () => {
+    const uid = currentUser?.userId || currentUser?.id;
+    if (!currentUser || !uid) {
+      Alert.alert('Yêu cầu đăng nhập', 'Vui lòng đăng nhập để bình luận.');
+      return;
+    }
     if (!commentText.trim() || !activePost) return;
-    const newComment = {
-      id: Date.now(),
-      author_name: currentUser?.fullName || 'Nguyễn Quốc Hùng',
-      content: commentText.trim(),
-      created_at: 'Vừa xong'
-    };
-    setComments((prev) => [newComment, ...prev]);
-    setCommentText('');
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === activePost.id
-          ? { ...p, comments_count: (Number(p.comments_count) || 0) + 1 }
-          : p
-      )
-    );
-    await apiRequest(`/api/community/posts/${activePost.id}/comments`, {
+    const text = commentText.trim();
+    const res = await apiRequest(`/api/community/posts/${activePost.id}/comments`, {
       method: 'POST',
       body: JSON.stringify({
-        userId: currentUser?.id || '3',
-        authorName: newComment.author_name,
-        content: newComment.content
+        userId: uid,
+        authorName: currentUser.fullName || currentUser.email,
+        content: text
       })
     });
+    if (res.ok && res.data?.data) {
+      setComments((prev) => [res.data.data, ...prev]);
+      setCommentText('');
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === activePost.id
+            ? { ...p, comments_count: (Number(p.comments_count ?? p.commentsCount) || 0) + 1 }
+            : p
+        )
+      );
+    } else {
+      Alert.alert('Lỗi', res.data?.message || 'Không thể gửi bình luận.');
+    }
   };
 
   const handleCreatePost = async () => {
+    const uid = currentUser?.userId || currentUser?.id;
+    if (!currentUser || !uid) {
+      Alert.alert('Yêu cầu đăng nhập', 'Vui lòng đăng nhập để chia sẻ nhật ký hành trình.');
+      return;
+    }
     if (!newTitle.trim() || !newContent.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập tiêu đề và nội dung câu chuyện hành trình.');
       return;
     }
     const linkedTour = tours.find((tr) => tr.id === selectedTourId) || tours[0];
     const payload = {
-      userId: currentUser?.id || '3',
-      authorName: currentUser?.fullName || 'Nguyễn Quốc Hùng',
+      userId: uid,
+      authorName: currentUser.fullName || currentUser.email || 'Du khách Travel With Me',
       title: newTitle.trim(),
       summary: newSummary.trim() || newContent.trim().slice(0, 120),
       content: newContent.trim(),

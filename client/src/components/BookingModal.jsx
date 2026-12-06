@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  X, ShieldCheck, Clock, Tag, CreditCard, QrCode, Building,
-  ArrowRight, Check, AlertCircle, Sparkles
+  X, ShieldCheck, Clock, Tag, ArrowRight, Check, AlertCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -23,92 +22,119 @@ export function BookingModal({
     return () => clearInterval(timer);
   }, []);
 
+  // Escape key close
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const formatTime = (secs) => {
     const m = Math.floor(secs / 60);
     const s = secs % 60;
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  // Contact Form
-  const [contactName, setContactName] = useState(authUser?.fullName || 'Nguyễn Quốc Hùng');
-  const [contactPhone, setContactPhone] = useState(authUser?.phone || '0912345678');
-  const [contactEmail, setContactEmail] = useState(authUser?.email || 'hung.nguyen@example.com');
+  // Contact Form (khởi tạo từ tài khoản thật đang đăng nhập, không gán dữ liệu giả cố định)
+  const [contactName, setContactName] = useState(authUser?.fullName || '');
+  const [contactPhone, setContactPhone] = useState(authUser?.phone || '');
+  const [contactEmail, setContactEmail] = useState(authUser?.email || '');
   const [specialNotes, setSpecialNotes] = useState('');
 
   // Passengers list
   const totalPassengers = numAdults + numChildren + numInfants;
   const [passengers, setPassengers] = useState(
     Array.from({ length: totalPassengers }, (_, idx) => ({
-      fullName: idx === 0 ? (authUser?.fullName || 'Nguyễn Quốc Hùng') : '',
+      fullName: idx === 0 ? (authUser?.fullName || '') : '',
       passengerType: idx < numAdults ? 'ADULT' : idx < numAdults + numChildren ? 'CHILD' : 'INFANT',
       gender: 'MALE',
-      birthDate: idx === 0 ? '1995-04-25' : '',
-      idCardNumber: idx === 0 ? '001095012345' : ''
+      birthDate: '',
+      idCardNumber: ''
     }))
   );
 
   const updatePassenger = (index, field, value) => {
-    const updated = [...passengers];
-    updated[index][field] = value;
-    setPassengers(updated);
+    setPassengers((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
+    );
   };
 
-  // Coupon State
+  // Coupon State (Gọi API thật /api/coupons/validate từ SQL Server)
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState('');
   const [couponLoading, setCouponLoading] = useState(false);
 
-  // Payment Method
-  const [paymentMethod, setPaymentMethod] = useState('VNPAY'); // 'VNPAY' | 'MOMO' | 'VIETQR' | 'STRIPE' | 'CASH'
+  // Payment Method & Form Error
+  const [paymentMethod, setPaymentMethod] = useState('VIETQR'); // 'VNPAY' | 'MOMO' | 'VIETQR' | 'STRIPE' | 'CASH'
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
-  // Apply Coupon Logic
-  const handleApplyCoupon = () => {
+  // Apply Coupon Logic (Real Backend SQL Validation)
+  const handleApplyCoupon = async () => {
     setCouponError('');
-    if (!couponCode.trim()) return;
+    const code = couponCode.toUpperCase().trim();
+    if (!code) {
+      setCouponError('Vui lòng nhập mã ưu đãi');
+      return;
+    }
 
     setCouponLoading(true);
-    setTimeout(() => {
-      const code = couponCode.toUpperCase().trim();
-      if (code === 'TRAVEL2026') {
-        const discount = Math.min(1000000, (totalPrice * 10) / 100);
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, orderAmount: totalPrice })
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.data) {
         setAppliedCoupon({
-          code: 'TRAVEL2026',
-          discountAmount: discount,
-          description: 'Giảm 10% (Tối đa 1.000.000 đ)'
+          code: json.data.code,
+          discountAmount: Number(json.data.discountAmount) || 0,
+          description: json.data.description || `Đã áp dụng mã ${json.data.code}`
         });
-      } else if (code === 'WELCOME500K') {
-        if (totalPrice >= 5000000) {
-          setAppliedCoupon({
-            code: 'WELCOME500K',
-            discountAmount: 500000,
-            description: 'Tặng 500.000 đ cho đơn từ 5tr'
-          });
-        } else {
-          setCouponError('Mã này chỉ áp dụng cho đơn từ 5.000.000 đ');
-        }
       } else {
-        setCouponError('Mã ưu đãi không hợp lệ hoặc đã hết hạn');
+        setAppliedCoupon(null);
+        setCouponError(json.message || 'Mã ưu đãi không hợp lệ hoặc đã hết hạn');
       }
+    } catch {
+      setCouponError('Không thể kiểm tra mã giảm giá lúc này. Vui lòng thử lại!');
+    } finally {
       setCouponLoading(false);
-    }, 400);
+    }
   };
 
   const discountVal = appliedCoupon ? appliedCoupon.discountAmount : 0;
   const finalPaymentAmount = Math.max(0, totalPrice - discountVal);
 
-  // Handle Submit Booking & Lưu vào SQL Server
+  // Handle Submit Booking & Lưu vào SQL Server (Kèm JWT Bearer Token)
   const handleSubmitBooking = async () => {
+    setFormError('');
+    if (timeLeft <= 0) {
+      setFormError('Phiên giữ chỗ 15 phút đã hết hạn. Vui lòng đóng cửa sổ và chọn lại lịch khởi hành để đảm bảo còn chỗ!');
+      return;
+    }
     if (!contactName.trim() || !contactPhone.trim() || !contactEmail.trim()) {
-      alert('Vui lòng điền đầy đủ thông tin người liên hệ');
+      setFormError('Vui lòng điền đầy đủ Họ tên, Số điện thoại và Email người liên hệ.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
+      setFormError('Địa chỉ Email liên hệ không đúng định dạng.');
+      return;
+    }
+
+    const token = localStorage.getItem('twm_token') || '';
+    if (!token) {
+      setFormError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để hoàn tất đặt tour.');
       return;
     }
 
     setIsSubmitting(true);
 
     const bookingPayload = {
-      userId: authUser?.userId || authUser?.id || 3,
+      userId: authUser?.userId || authUser?.id,
       tourId: tour.id,
       tourTitle: tour.title,
       tourImage: tour.thumbnailUrl || tour.image,
@@ -122,10 +148,10 @@ export function BookingModal({
       baseAmount: totalPrice,
       discountAmount: discountVal,
       finalAmount: finalPaymentAmount,
-      contactName,
-      contactEmail,
-      contactPhone,
-      specialNotes,
+      contactName: contactName.trim(),
+      contactEmail: contactEmail.trim(),
+      contactPhone: contactPhone.trim(),
+      specialNotes: specialNotes.trim(),
       passengers,
       paymentMethod,
       couponCode: appliedCoupon ? appliedCoupon.code : null
@@ -134,13 +160,15 @@ export function BookingModal({
     try {
       const res = await fetch('/api/bookings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
         body: JSON.stringify(bookingPayload)
       });
 
       const json = await res.json();
-      if (json.success && json.data) {
-        // Fire confetti celebration
+      if (res.ok && json.success && json.data) {
         try {
           confetti({
             particleCount: 100,
@@ -155,12 +183,12 @@ export function BookingModal({
         onBookingSuccess(json.data);
       } else {
         setIsSubmitting(false);
-        alert(json.message || 'Đặt tour không thành công. Vui lòng thử lại!');
+        setFormError(json.message || 'Đặt tour không thành công. Vui lòng thử lại!');
       }
     } catch (err) {
       console.error('Lỗi khi gửi yêu cầu đặt tour:', err);
       setIsSubmitting(false);
-      alert('Không thể kết nối máy chủ để đặt tour. Vui lòng thử lại!');
+      setFormError('Không thể kết nối máy chủ để đặt tour. Vui lòng thử lại!');
     }
   };
 
@@ -358,27 +386,26 @@ export function BookingModal({
                   </label>
                 </div>
 
-                {/* If VietQR Selected: Dynamic QR Code Box Preview */}
+                {/* If VietQR Selected: Preview Note aligned with TicketModal TWMPAY flow */}
                 {paymentMethod === 'VIETQR' && (
                   <div className="vietqr-preview-box animate-fade-in">
                     <div className="qr-image-wrapper">
                       <img
-                        src={`https://api.vietqr.io/image/970422-0912345678-compact2.jpg?amount=${finalPaymentAmount}&addInfo=TWM%20DAT%20TOUR`}
-                        alt="VietQR code"
+                        src={`https://img.vietqr.io/image/970422-0912345678-compact2.png?amount=${finalPaymentAmount}&addInfo=${encodeURIComponent(`TWMPAY ${contactPhone || 'DONHANG'}`)}&accountName=${encodeURIComponent('CONG TY DU LICH TRAVEL WITH ME')}`}
+                        alt="VietQR code preview"
                         className="vietqr-img"
                         onError={(e) => {
-                          // Fallback mockup SVG QR code if offline
                           e.target.src = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=TRAVEL_WITH_ME_VIETQR";
                         }}
                       />
                     </div>
                     <div className="qr-transfer-instructions">
-                      <h5>Hướng dẫn quét mã VietQR:</h5>
+                      <h5>Hướng dẫn thanh toán VietQR 24/7:</h5>
                       <p>Ngân hàng: <strong>MBBank (Ngân hàng Quân Đội)</strong></p>
                       <p>Số tài khoản: <strong>0912345678</strong></p>
-                      <p>Chủ tài khoản: <strong>CÔNG TY DU LỊCH TRAVEL WITH ME</strong></p>
+                      <p>Chủ tài khoản: <strong>CONG TY DU LICH TRAVEL WITH ME</strong></p>
                       <p>Số tiền: <strong className="text-emerald">{finalPaymentAmount.toLocaleString('vi-VN')} đ</strong></p>
-                      <p>Nội dung: <strong>TWM TOUR {contactPhone}</strong></p>
+                      <p>Cú pháp đối soát: <strong>TWMPAY &lt;Mã_Đơn&gt;</strong> (sẽ tự động tạo chính xác ngay bước sau)</p>
                     </div>
                   </div>
                 )}
@@ -415,11 +442,12 @@ export function BookingModal({
                     <input
                       type="text"
                       className="coupon-input"
-                      placeholder="Nhập mã (TRAVEL2026, WELCOME500K)"
+                      placeholder="Nhập mã (WELCOME2026, TRAVEL2026, SUMMER500K)"
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value)}
                     />
                     <button
+                      type="button"
                       className="btn btn-outline btn-sm"
                       onClick={handleApplyCoupon}
                       disabled={couponLoading}
@@ -428,9 +456,19 @@ export function BookingModal({
                     </button>
                   </div>
                   {appliedCoupon && (
-                    <div className="coupon-success-msg">
-                      <Check size={14} />
-                      <span>Đã áp dụng: {appliedCoupon.description}</span>
+                    <div className="coupon-success-msg" style={{ justifyContent: 'space-between' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <Check size={14} />
+                        <span>Đã áp dụng: {appliedCoupon.description}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { setAppliedCoupon(null); setCouponCode(''); }}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#047857', fontWeight: 700 }}
+                        title="Gỡ mã ưu đãi"
+                      >
+                        ✕
+                      </button>
                     </div>
                   )}
                   {couponError && (
@@ -468,14 +506,24 @@ export function BookingModal({
                   </div>
                 </div>
 
+                {formError && (
+                  <div className="coupon-error-msg" style={{ marginBottom: '12px', padding: '10px 12px', background: '#fff1f2', borderRadius: '10px', border: '1px solid #fecdd3' }}>
+                    <AlertCircle size={15} />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
                 {/* Final Submit Button */}
                 <button
+                  type="button"
                   className="btn btn-accent btn-block btn-pay-now animate-glow"
                   onClick={handleSubmitBooking}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || timeLeft <= 0}
                 >
                   {isSubmitting ? (
                     <span>Đang xử lý giao dịch...</span>
+                  ) : timeLeft <= 0 ? (
+                    <span>Hết thời gian giữ chỗ</span>
                   ) : (
                     <>
                       <span>Hoàn Tất Đặt Chỗ</span>

@@ -57,6 +57,7 @@ function MainMobileApp() {
   const [reviews, setReviews] = useState(FALLBACK_REVIEWS);
   const [wishlist, setWishlist] = useState([]);
   const [activeTicketModalBooking, setActiveTicketModalBooking] = useState(null);
+  const [jumpTourId, setJumpTourId] = useState(null);
 
   const setCurrentUser = useCallback(async (userOrNull) => {
     setCurrentUserState(userOrNull);
@@ -130,8 +131,16 @@ function MainMobileApp() {
         setPosts(commRes.data.data);
       }
 
-      // 6. Tải Đánh giá thực tế
-      const revRes = await apiRequest('/api/admin/reviews');
+      // 6. Tải Đánh giá thực tế (dùng endpoint phù hợp vai trò)
+      const isPrivileged = Boolean(
+        activeUser && (
+          activeUser.role === 'SUPER_ADMIN' ||
+          activeUser.role === 'ADMIN' ||
+          activeUser.role === 'STAFF' ||
+          activeUser.isAdminAccount
+        )
+      );
+      const revRes = await apiRequest(isPrivileged ? '/api/admin/reviews' : '/api/reviews');
       if (revRes.ok && Array.isArray(revRes.data?.data) && revRes.data.data.length > 0) {
         setReviews(revRes.data.data);
       }
@@ -228,7 +237,9 @@ function MainMobileApp() {
     Alert.alert('Đã đăng xuất', 'Bạn đã đăng xuất khỏi tài khoản thành công.');
   }, []);
 
-  const unreadCount = notifications.filter((n) => !n.is_read && !n.isRead).length;
+  const unreadCount = notifications.filter((n) =>
+    n.isRead !== undefined ? !n.isRead : !n.is_read
+  ).length;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -283,6 +294,8 @@ function MainMobileApp() {
             onBookingCreated={handleBookingCreated}
             onRequireLogin={() => setActiveTab('profile')}
             isServerOnline={isServerOnline}
+            externalTourTargetId={jumpTourId}
+            onClearExternalTourTarget={() => setJumpTourId(null)}
           />
         )}
 
@@ -305,7 +318,10 @@ function MainMobileApp() {
             setPosts={setPosts}
             tours={tours}
             currentUser={currentUser}
-            onJumpToTour={() => setActiveTab('explore')}
+            onJumpToTour={(targetTourId) => {
+              setJumpTourId(targetTourId || null);
+              setActiveTab('explore');
+            }}
           />
         )}
 
@@ -314,6 +330,7 @@ function MainMobileApp() {
             notifications={notifications}
             setNotifications={setNotifications}
             currentUser={currentUser}
+            bookings={bookings}
           />
         )}
 

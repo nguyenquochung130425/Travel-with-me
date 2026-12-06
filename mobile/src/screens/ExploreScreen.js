@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -23,11 +23,6 @@ const CATEGORIES = [
   { id: 'cat-heritage', name: 'Di Sản Miền Trung' }
 ];
 
-const COUPONS = {
-  WELCOME2026: { code: 'WELCOME2026', discountPercent: 10, desc: 'Giảm 10% cho khách đặt qua Mobile App' },
-  SUMMER500K: { code: 'SUMMER500K', discountAmount: 500000, desc: 'Giảm trực tiếp 500.000đ cho đơn từ 3 triệu' }
-};
-
 export function ExploreScreen({
   tours,
   reviews,
@@ -38,7 +33,9 @@ export function ExploreScreen({
   currentUser,
   onBookingCreated,
   onRequireLogin,
-  isServerOnline
+  isServerOnline,
+  externalTourTargetId = null,
+  onClearExternalTourTarget
 }) {
   const { formatPrice, t } = useMobileLocale();
   const [keyword, setKeyword] = useState('');
@@ -49,14 +46,31 @@ export function ExploreScreen({
   const [selectedTour, setSelectedTour] = useState(null);
   const [bookingTour, setBookingTour] = useState(null);
 
+  useEffect(() => {
+    if (!externalTourTargetId || !Array.isArray(tours) || tours.length === 0) return;
+    const rawId = String(externalTourTargetId).replace(/^(dbtour-|tour-)/, '');
+    const matched = tours.find(
+      (item) =>
+        String(item.id) === String(externalTourTargetId) ||
+        String(item.id) === `dbtour-${rawId}` ||
+        String(item.tour_id) === rawId
+    );
+    if (matched) {
+      setSelectedTour(matched);
+    }
+    onClearExternalTourTarget && onClearExternalTourTarget();
+  }, [externalTourTargetId, tours, onClearExternalTourTarget]);
+
   // Booking Form State
   const [adults, setAdults] = useState(2);
   const [childrenCount, setChildrenCount] = useState(0);
-  const [departureDate, setDepartureDate] = useState('2026-11-28');
-  const [customerName, setCustomerName] = useState(currentUser?.fullName || 'Nguyễn Quốc Hùng');
-  const [customerPhone, setCustomerPhone] = useState(currentUser?.phone || '0912345678');
-  const [customerEmail, setCustomerEmail] = useState(currentUser?.email || 'hung@example.com');
-  const [couponInput, setCouponInput] = useState('WELCOME2026');
+  const [selectedScheduleId, setSelectedScheduleId] = useState(null);
+  const [customerName, setCustomerName] = useState(currentUser?.fullName || '');
+  const [customerPhone, setCustomerPhone] = useState(currentUser?.phone || '');
+  const [customerEmail, setCustomerEmail] = useState(currentUser?.email || '');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponLoading, setCouponLoading] = useState(false);
   const [submittingBooking, setSubmittingBooking] = useState(false);
 
   const filteredTours = useMemo(() => {
@@ -110,30 +124,59 @@ export function ExploreScreen({
     setBookingTour(tour);
     setAdults(2);
     setChildrenCount(0);
-    setDepartureDate(tour.schedules?.[0]?.departureDate || '2026-11-28');
+    const firstAvail =
+      (tour.schedules || []).find((s) => (Number(s.maxCapacity || 30) - Number(s.bookedSlots || 0)) > 0) ||
+      tour.schedules?.[0] ||
+      null;
+    setSelectedScheduleId(firstAvail?.id || null);
     setCustomerName(currentUser?.fullName || '');
     setCustomerEmail(currentUser?.email || '');
-    setCustomerPhone(currentUser?.phone || '0912345678');
+    setCustomerPhone(currentUser?.phone || '');
+    setAppliedCoupon(null);
+    setCouponInput('');
   };
+
+  const selectedSchedule = useMemo(() => {
+    if (!bookingTour?.schedules?.length) return null;
+    return (
+      bookingTour.schedules.find((s) => s.id === selectedScheduleId) ||
+      bookingTour.schedules[0]
+    );
+  }, [bookingTour, selectedScheduleId]);
 
   const computeTotal = () => {
     if (!bookingTour) return { subtotal: 0, discount: 0, finalTotal: 0 };
-    const unitPrice = Number(bookingTour.price) || 3000000;
-    const subtotal = adults * unitPrice + childrenCount * Math.round(unitPrice * 0.7);
-    let discount = 0;
-    const code = couponInput.trim().toUpperCase();
-    if (COUPONS[code]) {
-      if (COUPONS[code].discountPercent) {
-        discount = Math.round((subtotal * COUPONS[code].discountPercent) / 100);
-      } else if (COUPONS[code].discountAmount && subtotal >= 3000000) {
-        discount = COUPONS[code].discountAmount;
-      }
-    }
+    const adultPrice = Number(selectedSchedule?.adultPrice || bookingTour.price) || 3000000;
+    const childPrice = Number(selectedSchedule?.childPrice) || Math.round(adultPrice * 0.7);
+    const subtotal = adults * adultPrice + childrenCount * childPrice;
+    const discount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discountAmount) || 0) : 0;
     return {
       subtotal,
       discount,
       finalTotal: Math.max(0, subtotal - discount)
     };
+  };
+
+  const handleValidateCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      Alert.alert('Thiếu mã giảm giá', 'Vui lòng nhập mã coupon trước khi áp dụng.');
+      return;
+    }
+    const { subtotal } = computeTotal();
+    setCouponLoading(true);
+    const res = await apiRequest('/api/coupons/validate', {
+      method: 'POST',
+      body: JSON.stringify({ code, orderAmount: subtotal })
+    });
+    setCouponLoading(false);
+    if (res.ok && res.data?.success && res.data?.data) {
+      setAppliedCoupon(res.data.data);
+      Alert.alert('Áp dụng thành công ✅', res.data.data.description || `Đã giảm ${formatPrice(res.data.data.discountAmount)}`);
+    } else {
+      setAppliedCoupon(null);
+      Alert.alert('Không hợp lệ', res.data?.message || 'Mã giảm giá không tồn tại hoặc chưa đủ điều kiện.');
+    }
   };
 
   const handleConfirmBooking = async () => {
@@ -142,26 +185,32 @@ export function ExploreScreen({
       Alert.alert('Yêu cầu đăng nhập', 'Vui lòng đăng nhập tài khoản để đặt tour.');
       return;
     }
-    if (!customerName.trim() || !customerPhone.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập đầy đủ Họ tên và Số điện thoại liên hệ.');
+    if (!customerName.trim() || !customerPhone.trim() || !customerEmail.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập đầy đủ Họ tên, Số điện thoại và Email nhận vé.');
       return;
+    }
+    if (selectedSchedule) {
+      const seatsLeft = Number(selectedSchedule.maxCapacity || 30) - Number(selectedSchedule.bookedSlots || 0);
+      if (seatsLeft < adults + childrenCount) {
+        Alert.alert('Hết chỗ', `Lịch khởi hành này chỉ còn ${Math.max(0, seatsLeft)} chỗ trống.`);
+        return;
+      }
     }
 
     const { subtotal, discount, finalTotal } = computeTotal();
     setSubmittingBooking(true);
 
-    const firstSchedule = bookingTour.schedules?.[0];
     const payload = {
       userId: Number(uid) || uid,
       tourId: bookingTour.id,
-      scheduleId: firstSchedule?.id || null,
+      scheduleId: selectedSchedule?.id || null,
       numAdults: adults,
       numChildren: childrenCount,
       numInfants: 0,
       contactName: customerName.trim(),
       contactPhone: customerPhone.trim(),
-      contactEmail: (customerEmail || currentUser?.email || '').trim(),
-      couponCode: couponInput.trim().toUpperCase(),
+      contactEmail: customerEmail.trim(),
+      couponCode: appliedCoupon ? appliedCoupon.code : null,
       paymentMethod: 'VIETQR',
       baseAmount: subtotal,
       discountAmount: discount,
@@ -176,6 +225,7 @@ export function ExploreScreen({
     setSubmittingBooking(false);
     if (res.ok && res.data?.data) {
       setBookingTour(null);
+      onRefresh && onRefresh();
       onBookingCreated && onBookingCreated(res.data.data);
     } else {
       Alert.alert(
@@ -338,7 +388,7 @@ export function ExploreScreen({
 
             <View style={styles.resultHeaderRow}>
               <Text style={styles.resultCountText}>
-                Hiển thị {filteredTours.length} hành trình精选
+                Hiển thị {filteredTours.length} hành trình chọn lọc
               </Text>
               <Text style={styles.pullHintText}>Vuốt xuống để đồng bộ SQL</Text>
             </View>
@@ -505,13 +555,39 @@ export function ExploreScreen({
                   <View style={styles.detailContent}>
                     <Text style={styles.bookingTourName}>{bookingTour.title}</Text>
 
-                    <Text style={styles.inputLabel}>Ngày khởi hành</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      value={departureDate}
-                      onChangeText={setDepartureDate}
-                      placeholder="YYYY-MM-DD"
-                    />
+                    <Text style={styles.inputLabel}>Chọn lịch khởi hành thực tế (SQL Server)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {(bookingTour.schedules || []).map((sch) => {
+                          const slotsLeft = Number(sch.maxCapacity || 30) - Number(sch.bookedSlots || 0);
+                          const isSoldOut = slotsLeft <= 0 || sch.status === 'CANCELLED';
+                          const isSelected = selectedSchedule?.id === sch.id;
+                          return (
+                            <TouchableOpacity
+                              key={sch.id}
+                              disabled={isSoldOut}
+                              onPress={() => setSelectedScheduleId(sch.id)}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 8,
+                                borderRadius: 10,
+                                borderWidth: 1.5,
+                                borderColor: isSelected ? '#0D9488' : '#CBD5E1',
+                                backgroundColor: isSoldOut ? '#F1F5F9' : isSelected ? '#CCFBF1' : '#FFFFFF',
+                                opacity: isSoldOut ? 0.55 : 1
+                              }}
+                            >
+                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0A192F' }}>
+                                {sch.departureDate}
+                              </Text>
+                              <Text style={{ fontSize: 11, color: isSoldOut ? '#BE123C' : '#047857', fontWeight: '700' }}>
+                                {isSoldOut ? 'Hết chỗ' : `Còn ${slotsLeft} chỗ`}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </ScrollView>
 
                     {/* Số lượng hành khách */}
                     <View style={styles.counterRow}>
@@ -571,15 +647,47 @@ export function ExploreScreen({
                       value={customerPhone}
                       onChangeText={setCustomerPhone}
                       keyboardType="phone-pad"
+                      placeholder="VD: 0912345678"
                     />
 
-                    <Text style={styles.inputLabel}>Mã giảm giá (Thử: WELCOME2026 hoặc SUMMER500K)</Text>
+                    <Text style={styles.inputLabel}>Email nhận vé điện tử & Hóa đơn</Text>
                     <TextInput
                       style={styles.textInput}
-                      value={couponInput}
-                      onChangeText={setCouponInput}
-                      autoCapitalize="characters"
+                      value={customerEmail}
+                      onChangeText={setCustomerEmail}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      placeholder="example@gmail.com"
                     />
+
+                    <Text style={styles.inputLabel}>Mã giảm giá (WELCOME2026, TRAVEL2026, SUMMER500K)</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                      <TextInput
+                        style={[styles.textInput, { flex: 1, marginBottom: 0 }]}
+                        value={couponInput}
+                        onChangeText={(txt) => {
+                          setCouponInput(txt);
+                          setAppliedCoupon(null);
+                        }}
+                        autoCapitalize="characters"
+                        placeholder="Nhập mã khuyến mãi..."
+                      />
+                      <TouchableOpacity
+                        onPress={handleValidateCoupon}
+                        disabled={couponLoading}
+                        style={{
+                          backgroundColor: '#0A192F',
+                          paddingHorizontal: 14,
+                          borderRadius: 10,
+                          justifyContent: 'center',
+                          alignItems: 'center'
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 12.5 }}>
+                          {couponLoading ? '...' : 'Áp dụng'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
 
                     <View style={styles.summaryCard}>
                       <View style={styles.summaryRow}>
