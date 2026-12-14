@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMobileLocale } from '../context/MobileLocaleContext';
-import { apiRequest } from '../config/api';
+import { apiRequest, getApiBaseUrl } from '../config/api';
 
 const LOCATION_TAGS = ['Tất cả', 'Vịnh Hạ Long', 'Sa Pa', 'Phú Quốc', 'Du Thuyền', 'Trekking'];
 
@@ -113,7 +113,12 @@ export function CommunityScreen({
         )
       );
     } else {
-      Alert.alert('Lỗi', res.data?.message || 'Không thể gửi bình luận.');
+      const message = res.isOffline
+        ? `Không thể kết nối tới ${getApiBaseUrl()}. Hãy kiểm tra điện thoại cùng Wi-Fi và máy chủ đang chạy ở cổng 5000.`
+        : res.status === 401
+        ? 'Vui lòng đăng nhập lại trong tab Tài Khoản trước khi gửi bình luận.'
+        : res.data?.message || 'Không thể gửi bình luận.';
+      Alert.alert('Lỗi', message);
     }
   };
 

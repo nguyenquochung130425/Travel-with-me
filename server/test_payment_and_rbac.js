@@ -238,6 +238,42 @@ async function runTests() {
     `2.2.8. Super Admin toàn quyền quản lý danh sách ${adminReadUsers.data?.data?.length || 0} tài khoản hệ thống trên SQL Server (HTTP 200)`
   );
 
+  const promoteUser = await api(`/api/admin/users/${userId}/role`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ role: 'STAFF' })
+  });
+  assert(promoteUser.ok, 'Cập nhật vai trò tài khoản USER thành STAFF trên SQL Server');
+
+  if (promoteUser.ok) {
+    const refreshedUser = await api('/api/auth/me', {
+      headers: { Authorization: `Bearer ${userToken}` }
+    });
+    assert(
+      refreshedUser.ok &&
+        refreshedUser.data?.data?.role === 'STAFF' &&
+        Boolean(refreshedUser.data?.data?.token),
+      'GET /api/auth/me trả về vai trò mới cùng JWT đồng bộ'
+    );
+
+    if (refreshedUser.data?.data?.token) {
+      const refreshedStaffAccess = await api('/api/admin/bookings', {
+        headers: { Authorization: `Bearer ${refreshedUser.data.data.token}` }
+      });
+      assert(
+        refreshedStaffAccess.status === 200,
+        'JWT được làm mới áp dụng quyền STAFF mới'
+      );
+    }
+
+    const restoreUser = await api(`/api/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ role: 'USER' })
+    });
+    assert(restoreUser.ok, 'Khôi phục vai trò USER sau kiểm thử đồng bộ');
+  }
+
   console.log('\n======================================================================');
   console.log('🎉 HOÀN TẤT 100% BỘ KIỂM THỬ 2.1 (VIETQR WEBHOOK) & 2.2 (RBAC)!');
   console.log('======================================================================');

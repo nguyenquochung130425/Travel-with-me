@@ -2,8 +2,13 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_CUSTOM_API_KEY = 'twm_mobile_custom_api_url';
-const DEFAULT_LAN_IP = '192.168.1.15';
+const PREVIOUS_DEFAULT_API_URL = 'http://192.168.1.15:5000';
+const DEFAULT_LAN_IP = '192.168.1.143';
 const DEFAULT_PORT = '5000';
+
+function normalizeApiBaseUrl(url) {
+  return url.trim().replace(/\/$/, '').replace(/:8081$/, `:${DEFAULT_PORT}`);
+}
 
 /**
  * Tự động phát hiện địa chỉ IPv4 LAN của máy tính chạy Expo Metro Bundler
@@ -13,7 +18,7 @@ export function getAutoDetectedApiBaseUrl() {
   try {
     const envUrl = process.env.EXPO_PUBLIC_API_URL;
     if (envUrl && envUrl.startsWith('http')) {
-      return envUrl.replace(/\/$/, '');
+      return normalizeApiBaseUrl(envUrl);
     }
 
     const hostUri =
@@ -38,8 +43,10 @@ let currentApiBaseUrl = getAutoDetectedApiBaseUrl();
 export async function initApiBaseUrl() {
   try {
     const saved = await AsyncStorage.getItem(STORAGE_CUSTOM_API_KEY);
-    if (saved && saved.startsWith('http')) {
-      currentApiBaseUrl = saved.replace(/\/$/, '');
+    if (saved === PREVIOUS_DEFAULT_API_URL) {
+      currentApiBaseUrl = getAutoDetectedApiBaseUrl();
+    } else if (saved && saved.startsWith('http')) {
+      currentApiBaseUrl = normalizeApiBaseUrl(saved);
     } else {
       currentApiBaseUrl = getAutoDetectedApiBaseUrl();
     }
@@ -59,7 +66,7 @@ export async function setCustomApiBaseUrl(url) {
     currentApiBaseUrl = getAutoDetectedApiBaseUrl();
     return currentApiBaseUrl;
   }
-  const clean = url.trim().replace(/\/$/, '');
+  const clean = normalizeApiBaseUrl(url);
   await AsyncStorage.setItem(STORAGE_CUSTOM_API_KEY, clean);
   currentApiBaseUrl = clean;
   return currentApiBaseUrl;
