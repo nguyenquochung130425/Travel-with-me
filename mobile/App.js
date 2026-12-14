@@ -5,6 +5,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  ScrollView,
   StatusBar,
   Platform,
   Alert
@@ -22,11 +23,16 @@ import {
   FALLBACK_REVIEWS
 } from './src/config/api';
 import { MobileLocaleProvider, useMobileLocale } from './src/context/MobileLocaleContext';
+import { HORIZON } from './src/theme/horizonTheme';
 import { ExploreScreen } from './src/screens/ExploreScreen';
 import { MyTripsScreen } from './src/screens/MyTripsScreen';
 import { CommunityScreen } from './src/screens/CommunityScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { ProfileAdminScreen } from './src/screens/ProfileAdminScreen';
+import {
+  CustomTourMobileModal,
+  BookingLookupMobileModal
+} from './src/components/HorizonMobileModals';
 
 const DEFAULT_ADMIN_USER = {
   id: '1',
@@ -38,8 +44,10 @@ const DEFAULT_ADMIN_USER = {
   roleBadge: 'Super Admin • Toàn quyền hệ thống'
 };
 
+const DEPARTURE_HUBS = ['all', 'TP.HCM', 'Hà Nội', 'Đà Nẵng'];
+
 function MainMobileApp() {
-  const { lang, currency, toggleLanguage, cycleCurrency, t } = useMobileLocale();
+  const { lang, currency, toggleLanguage, cycleCurrency, t, tx } = useMobileLocale();
 
   const [activeTab, setActiveTab] = useState('explore'); // 'explore' | 'trips' | 'community' | 'alerts' | 'profile'
   const [isServerOnline, setIsServerOnline] = useState(false);
@@ -48,9 +56,7 @@ function MainMobileApp() {
   const [currentUser, setCurrentUserState] = useState(DEFAULT_ADMIN_USER);
 
   const [tours, setTours] = useState(FALLBACK_TOURS);
-  // Danh sách chuyến đi của đúng tài khoản đang đăng nhập từ SQL Server (tài khoản mới = [])
   const [bookings, setBookings] = useState([]);
-  // Danh sách toàn bộ đơn đặt chỗ trên hệ thống dành riêng cho Admin Dashboard
   const [adminBookings, setAdminBookings] = useState([]);
   const [posts, setPosts] = useState(FALLBACK_COMMUNITY_POSTS);
   const [notifications, setNotifications] = useState([]);
@@ -58,6 +64,19 @@ function MainMobileApp() {
   const [wishlist, setWishlist] = useState([]);
   const [activeTicketModalBooking, setActiveTicketModalBooking] = useState(null);
   const [jumpTourId, setJumpTourId] = useState(null);
+
+  // Horizon Dual-Menu Mobile Controls
+  const [departureHub, setDepartureHub] = useState('all');
+  const [showCustomTourModal, setShowCustomTourModal] = useState(false);
+  const [customTourPreset, setCustomTourPreset] = useState('');
+  const [showBookingLookupModal, setShowBookingLookupModal] = useState(false);
+
+  const cycleDepartureHub = () => {
+    const idx = DEPARTURE_HUBS.indexOf(departureHub);
+    const next = DEPARTURE_HUBS[(idx + 1) % DEPARTURE_HUBS.length];
+    setDepartureHub(next);
+    setActiveTab('explore');
+  };
 
   const setCurrentUser = useCallback(async (userOrNull) => {
     setCurrentUserState(userOrNull);
@@ -76,7 +95,6 @@ function MainMobileApp() {
     try {
       await initApiBaseUrl();
 
-      // 1. Tải danh sách Tour từ SQL Server và chuẩn hóa ảnh + giá + thời lượng
       const toursRes = await apiRequest('/api/tours');
       if (toursRes.ok && Array.isArray(toursRes.data?.data) && toursRes.data.data.length > 0) {
         setTours(normalizeToursList(toursRes.data.data));
@@ -86,7 +104,6 @@ function MainMobileApp() {
         setIsServerOnline(false);
       }
 
-      // 2. Tải danh sách Chuyến đi từ SQL Server theo đúng userId của tài khoản đang đăng nhập
       const uid = activeUser?.userId || activeUser?.id;
       if (!activeUser || !uid) {
         setBookings([]);
@@ -95,13 +112,11 @@ function MainMobileApp() {
       } else {
         const bkRes = await apiRequest(`/api/bookings/my-trips?userId=${encodeURIComponent(uid)}`);
         if (bkRes.ok && Array.isArray(bkRes.data?.data)) {
-          // Luôn cập nhật đúng dữ liệu từ SQL Server (kể cả khi mảng rỗng [] với tài khoản mới tạo)
           setBookings(bkRes.data.data);
         } else {
           setBookings([]);
         }
 
-        // 3. Tải Thông báo đa kênh của đúng tài khoản
         const notifRes = await apiRequest(`/api/notifications?userId=${encodeURIComponent(uid)}`);
         if (notifRes.ok && Array.isArray(notifRes.data?.data)) {
           setNotifications(notifRes.data.data);
@@ -109,7 +124,6 @@ function MainMobileApp() {
           setNotifications([]);
         }
 
-        // 4. Nếu là tài khoản Admin hoặc Nhân viên vận hành (STAFF), tải thêm toàn bộ đơn hàng từ SQL Server
         if (
           activeUser.role === 'SUPER_ADMIN' ||
           activeUser.role === 'ADMIN' ||
@@ -125,13 +139,11 @@ function MainMobileApp() {
         }
       }
 
-      // 5. Tải bài viết Cộng đồng UGC
       const commRes = await apiRequest('/api/community/posts');
       if (commRes.ok && Array.isArray(commRes.data?.data) && commRes.data.data.length > 0) {
         setPosts(commRes.data.data);
       }
 
-      // 6. Tải Đánh giá thực tế (dùng endpoint phù hợp vai trò)
       const isPrivileged = Boolean(
         activeUser && (
           activeUser.role === 'SUPER_ADMIN' ||
@@ -144,7 +156,7 @@ function MainMobileApp() {
       if (revRes.ok && Array.isArray(revRes.data?.data) && revRes.data.data.length > 0) {
         setReviews(revRes.data.data);
       }
-    } catch (e) {
+    } catch {
       setIsServerOnline(false);
     } finally {
       setRefreshing(false);
@@ -200,7 +212,6 @@ function MainMobileApp() {
       ]);
       setActiveTicketModalBooking(newBooking);
       setActiveTab('trips');
-      // Đồng bộ lại danh sách chuyến đi trực tiếp từ SQL Server
       await syncWithServer(currentUser);
     },
     [currentUser, syncWithServer]
@@ -234,22 +245,30 @@ function MainMobileApp() {
     setAdminBookings([]);
     setNotifications([]);
     setWishlist([]);
-    Alert.alert('Đã đăng xuất', 'Bạn đã đăng xuất khỏi tài khoản thành công.');
-  }, []);
+    Alert.alert(
+      tx('Đã đăng xuất', 'Signed Out'),
+      tx('Bạn đã đăng xuất khỏi tài khoản thành công.', 'You have signed out cleanly.')
+    );
+  }, [tx]);
 
   const unreadCount = notifications.filter((n) =>
     n.isRead !== undefined ? !n.isRead : !n.is_read
   ).length;
 
+  const openCustomTour = (preset = '') => {
+    setCustomTourPreset(typeof preset === 'string' ? preset : '');
+    setShowCustomTourModal(true);
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ExpoStatusBar style="light" backgroundColor="#0A192F" />
+      <ExpoStatusBar style="light" backgroundColor={HORIZON.oceanDark} />
 
-      {/* TOP MOBILE BAR */}
+      {/* 1. HORIZON DUAL-MENU MOBILE HEADER */}
       <View style={styles.topHeader}>
         <View style={styles.brandRow}>
           <View style={styles.logoBadge}>
-            <Ionicons name="airplane" size={16} color="#FFFFFF" />
+            <Ionicons name="compass" size={18} color="#FFFFFF" />
           </View>
           <View>
             <Text style={styles.brandTitle}>TRAVEL WITH ME</Text>
@@ -259,7 +278,9 @@ function MainMobileApp() {
 
         <View style={styles.headerControls}>
           <TouchableOpacity style={styles.localeBtn} onPress={toggleLanguage}>
-            <Text style={styles.localeBtnText}>{lang.toUpperCase()}</Text>
+            <Text style={styles.localeBtnText}>
+              {lang === 'vi' ? 'VN • VI' : 'GB • EN'}
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.localeBtn} onPress={cycleCurrency}>
@@ -270,7 +291,7 @@ function MainMobileApp() {
             style={styles.bellBtn}
             onPress={() => setActiveTab('alerts')}
           >
-            <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
+            <Ionicons name="notifications-outline" size={19} color="#FFFFFF" />
             {unreadCount > 0 && (
               <View style={styles.bellBadge}>
                 <Text style={styles.bellBadgeText}>{unreadCount}</Text>
@@ -278,6 +299,45 @@ function MainMobileApp() {
             )}
           </TouchableOpacity>
         </View>
+      </View>
+
+      {/* 2. TOP UTILITY STRIP (DUAL-MENU CHỨC NĂNG LỮ HÀNH) */}
+      <View style={styles.utilityStrip}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.utilityStripScroll}
+        >
+          <TouchableOpacity style={styles.utilityPill} onPress={cycleDepartureHub}>
+            <Ionicons name="location" size={12} color={HORIZON.sunset} />
+            <Text style={styles.utilityPillText}>
+              {tx('Khởi hành:', 'From:')}{' '}
+              <Text style={{ color: HORIZON.sunset, fontWeight: '900' }}>
+                {departureHub === 'all' ? tx('Tất cả', 'All') : departureHub}
+              </Text>
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.utilityPill, styles.utilityPillTeal]}
+            onPress={() => openCustomTour()}
+          >
+            <Ionicons name="sparkles" size={12} color="#FFFFFF" />
+            <Text style={[styles.utilityPillText, { fontWeight: '800' }]}>
+              {tx('Thiết kế Tour riêng', 'Custom Tour')}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.utilityPill}
+            onPress={() => setShowBookingLookupModal(true)}
+          >
+            <Ionicons name="ticket" size={12} color={HORIZON.sunset} />
+            <Text style={styles.utilityPillText}>
+              {tx('Tra cứu Booking', 'Lookup Booking')}
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
       </View>
 
       {/* SCREEN VIEWPORT */}
@@ -296,6 +356,9 @@ function MainMobileApp() {
             isServerOnline={isServerOnline}
             externalTourTargetId={jumpTourId}
             onClearExternalTourTarget={() => setJumpTourId(null)}
+            departureHub={departureHub}
+            onChangeDepartureHub={setDepartureHub}
+            onOpenCustomTour={openCustomTour}
           />
         )}
 
@@ -352,29 +415,23 @@ function MainMobileApp() {
 
       {/* BOTTOM NAVIGATION BAR (5 TABS) */}
       <View style={styles.bottomTabBar}>
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('explore')}
-        >
+        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('explore')}>
           <Ionicons
             name={activeTab === 'explore' ? 'compass' : 'compass-outline'}
             size={22}
-            color={activeTab === 'explore' ? '#0D9488' : '#64748B'}
+            color={activeTab === 'explore' ? HORIZON.ocean : '#64748B'}
           />
           <Text style={[styles.tabLabel, activeTab === 'explore' && styles.tabLabelActive]}>
             {t('tabExplore')}
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('trips')}
-        >
+        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('trips')}>
           <View>
             <Ionicons
               name={activeTab === 'trips' ? 'ticket' : 'ticket-outline'}
               size={22}
-              color={activeTab === 'trips' ? '#0D9488' : '#64748B'}
+              color={activeTab === 'trips' ? HORIZON.ocean : '#64748B'}
             />
             {bookings.length > 0 && (
               <View style={styles.tabBadge}>
@@ -387,32 +444,26 @@ function MainMobileApp() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('community')}
-        >
+        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('community')}>
           <Ionicons
             name={activeTab === 'community' ? 'newspaper' : 'newspaper-outline'}
             size={22}
-            color={activeTab === 'community' ? '#0D9488' : '#64748B'}
+            color={activeTab === 'community' ? HORIZON.ocean : '#64748B'}
           />
           <Text style={[styles.tabLabel, activeTab === 'community' && styles.tabLabelActive]}>
             {t('tabCommunity')}
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('alerts')}
-        >
+        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('alerts')}>
           <View>
             <Ionicons
               name={activeTab === 'alerts' ? 'notifications' : 'notifications-outline'}
               size={22}
-              color={activeTab === 'alerts' ? '#0D9488' : '#64748B'}
+              color={activeTab === 'alerts' ? HORIZON.ocean : '#64748B'}
             />
             {unreadCount > 0 && (
-              <View style={[styles.tabBadge, { backgroundColor: '#F43F5E' }]}>
+              <View style={[styles.tabBadge, { backgroundColor: HORIZON.rose }]}>
                 <Text style={styles.tabBadgeText}>{unreadCount}</Text>
               </View>
             )}
@@ -422,20 +473,32 @@ function MainMobileApp() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('profile')}
-        >
+        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('profile')}>
           <Ionicons
             name={activeTab === 'profile' ? 'shield-checkmark' : 'person-circle-outline'}
             size={22}
-            color={activeTab === 'profile' ? '#0D9488' : '#64748B'}
+            color={activeTab === 'profile' ? HORIZON.ocean : '#64748B'}
           />
           <Text style={[styles.tabLabel, activeTab === 'profile' && styles.tabLabelActive]}>
             {t('tabProfile')}
           </Text>
         </TouchableOpacity>
       </View>
+
+      <CustomTourMobileModal
+        visible={showCustomTourModal}
+        presetNote={customTourPreset}
+        currentUser={currentUser}
+        onClose={() => setShowCustomTourModal(false)}
+      />
+
+      <BookingLookupMobileModal
+        visible={showBookingLookupModal}
+        currentUser={currentUser}
+        onClose={() => setShowBookingLookupModal(false)}
+        onOpenMyTrips={() => setActiveTab('trips')}
+        onGoLogin={() => setActiveTab('profile')}
+      />
     </SafeAreaView>
   );
 }
@@ -451,66 +514,66 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0A192F',
+    backgroundColor: HORIZON.oceanDark,
     paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 0
   },
   topHeader: {
-    backgroundColor: '#0A192F',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    backgroundColor: HORIZON.oceanDark,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)'
+    alignItems: 'center'
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10
+    gap: 9
   },
   logoBadge: {
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: '#0D9488',
+    backgroundColor: HORIZON.teal,
     alignItems: 'center',
     justifyContent: 'center'
   },
   brandTitle: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '900',
-    letterSpacing: 0.5
+    letterSpacing: 0.4
   },
   brandSub: {
     color: '#5EEAD4',
-    fontSize: 10.5,
-    fontWeight: '600'
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8
   },
   headerControls: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8
+    gap: 6
   },
   localeBtn: {
     backgroundColor: 'rgba(255,255,255,0.12)',
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)'
+    borderColor: 'rgba(255,255,255,0.22)'
   },
   localeBtnText: {
     color: '#F8FAFC',
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800'
   },
   bellBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative'
@@ -519,9 +582,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -3,
     right: -3,
-    backgroundColor: '#F43F5E',
-    minWidth: 16,
-    height: 16,
+    backgroundColor: HORIZON.rose,
+    minWidth: 15,
+    height: 15,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
@@ -529,20 +592,50 @@ const styles = StyleSheet.create({
   },
   bellBadgeText: {
     color: '#FFFFFF',
-    fontSize: 9.5,
+    fontSize: 9,
     fontWeight: '900'
+  },
+  utilityStrip: {
+    backgroundColor: HORIZON.ocean,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)'
+  },
+  utilityStripScroll: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    gap: 8,
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  utilityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8
+  },
+  utilityPillTeal: {
+    backgroundColor: HORIZON.teal
+  },
+  utilityPillText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '600'
   },
   screenViewport: {
     flex: 1,
-    backgroundColor: '#FAF9F5'
+    backgroundColor: HORIZON.sand
   },
   bottomTabBar: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    paddingVertical: 8,
-    paddingBottom: Platform.OS === 'ios' ? 4 : 8
+    borderTopColor: HORIZON.border,
+    paddingVertical: 7,
+    paddingBottom: Platform.OS === 'ios' ? 4 : 7
   },
   tabItem: {
     flex: 1,
@@ -557,14 +650,14 @@ const styles = StyleSheet.create({
     marginTop: 2
   },
   tabLabelActive: {
-    color: '#0D9488',
+    color: HORIZON.ocean,
     fontWeight: '800'
   },
   tabBadge: {
     position: 'absolute',
     top: -4,
     right: -10,
-    backgroundColor: '#0D9488',
+    backgroundColor: HORIZON.teal,
     minWidth: 15,
     height: 15,
     borderRadius: 8,

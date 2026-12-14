@@ -455,10 +455,10 @@ export function CommunityScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF9F5' },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
   listContent: { padding: 16, paddingBottom: 32 },
   headerBanner: {
-    backgroundColor: '#0A192F',
+    backgroundColor: '#0A1F5C',
     borderRadius: 20,
     padding: 18,
     flexDirection: 'row',
@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F97316',
+    backgroundColor: '#0D9488',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12
@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
   storyTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0A192F',
+    color: '#0A1F5C',
     lineHeight: 22,
     marginBottom: 6
   },
@@ -648,7 +648,7 @@ const styles = StyleSheet.create({
   modalHeaderTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0A192F'
+    color: '#0A1F5C'
   },
   modalScroll: {
     maxHeight: 580
@@ -663,7 +663,7 @@ const styles = StyleSheet.create({
   readerTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0A192F',
+    color: '#0A1F5C',
     marginBottom: 6
   },
   readerAuthor: {
@@ -698,7 +698,7 @@ const styles = StyleSheet.create({
     lineHeight: 19
   },
   conversionCard: {
-    backgroundColor: '#0A192F',
+    backgroundColor: '#0A1F5C',
     borderRadius: 16,
     padding: 15,
     flexDirection: 'row',
@@ -723,7 +723,7 @@ const styles = StyleSheet.create({
     fontWeight: '900'
   },
   bookSimilarBtn: {
-    backgroundColor: '#F97316',
+    backgroundColor: '#0D9488',
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 10
@@ -736,7 +736,7 @@ const styles = StyleSheet.create({
   commentSectionTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#0A192F',
+    color: '#0A1F5C',
     marginBottom: 10
   },
   commentInputRow: {

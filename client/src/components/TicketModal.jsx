@@ -11,8 +11,10 @@ import {
   Zap,
   Lock
 } from 'lucide-react';
+import { useLocale } from '../context/LocaleContext';
 
 export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated }) {
+  const { tx, formatPrice } = useLocale();
   const [polledBooking, setPolledBooking] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [checkingStatus, setCheckingStatus] = useState(false);
@@ -53,14 +55,17 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
         if (showSpinner) {
           setFeedbackBanner({
             type: 'error',
-            text: 'Mất kết nối tạm thời với máy chủ thanh toán. Hệ thống vẫn giữ đơn ở trạng thái Chờ thanh toán, vui lòng thử lại!'
+            text: tx(
+              'Mất kết nối tạm thời với máy chủ thanh toán. Hệ thống vẫn giữ đơn ở trạng thái Chờ thanh toán, vui lòng thử lại!',
+              'Temporary connection loss with payment server. Your booking remains in Awaiting Payment status; please try again!'
+            )
           });
         }
       } finally {
         if (showSpinner) setCheckingStatus(false);
       }
     },
-    [booking?.bookingCode, onBookingUpdated]
+    [booking?.bookingCode, onBookingUpdated, tx]
   );
 
   // Tự động kiểm tra trạng thái thanh toán từ SQL Server mỗi 4 giây khi đang chờ thanh toán
@@ -160,7 +165,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
       if (json.isDuplicate) {
         setFeedbackBanner({
           type: 'warning',
-          text: `🔁 [Chống giao dịch trùng - Idempotency]: ${json.message}`
+          text: `🔁 [${tx('Chống giao dịch trùng - Idempotency', 'Duplicate Tx Blocked - Idempotency')}]: ${json.message}`
         });
       } else if (res.ok && json.success) {
         setFeedbackBanner({
@@ -174,7 +179,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
       } else {
         setFeedbackBanner({
           type: 'error',
-          text: `⚠️ ${json.message || 'Giao dịch chưa hợp lệ, hệ thống từ chối cấp vé QR!'}`
+          text: `⚠️ ${json.message || tx('Giao dịch chưa hợp lệ, hệ thống từ chối cấp vé QR!', 'Invalid payment transaction; QR ticket issuance rejected!')}`
         });
         if (json.data) {
           setPolledBooking(json.data);
@@ -185,7 +190,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
     } catch {
       setFeedbackBanner({
         type: 'error',
-        text: '❌ Lỗi mất kết nối mạng khi gửi Callback Webhook! Đơn hàng chưa được cấp vé QR.'
+        text: tx('❌ Lỗi mất kết nối mạng khi gửi Callback Webhook! Đơn hàng chưa được cấp vé QR.', '❌ Network error sending Webhook Callback! QR ticket was not issued.')
       });
     } finally {
       setWebhookLoading(false);
@@ -219,9 +224,9 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
               <>
                 <CheckCircle size={28} className="text-emerald" />
                 <div>
-                  <h3 className="success-title">Đã Xác Nhận Thanh Toán & Phát Hành Vé QR!</h3>
+                  <h3 className="success-title">{tx('Đã Xác Nhận Thanh Toán & Phát Hành Vé QR!', 'Payment Confirmed & QR E-Ticket Issued!')}</h3>
                   <p className="success-sub">
-                    Giao dịch VietQR đã được đối soát hợp lệ trên SQL Server • Mã đơn:{' '}
+                    {tx('Giao dịch VietQR đã được đối soát hợp lệ trên SQL Server • Mã đơn:', 'VietQR payment verified in SQL Server • Booking Code:')}{' '}
                     <strong>{currentBooking.bookingCode}</strong>
                   </p>
                 </div>
@@ -231,10 +236,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                 <Clock size={28} className="text-amber" />
                 <div>
                   <h3 className="success-title">
-                    Cổng Thanh Toán & Đối Soát Giao Dịch VietQR
+                    {tx('Cổng Thanh Toán & Đối Soát Giao Dịch VietQR', 'VietQR Payment & Reconciliation Gateway')}
                   </h3>
                   <p className="success-sub">
-                    Vé điện tử QR chỉ được cấp sau khi hệ thống nhận Webhook xác nhận thanh toán đủ số tiền
+                    {tx('Vé điện tử QR chỉ được cấp sau khi hệ thống nhận Webhook xác nhận thanh toán đủ số tiền', 'QR E-Ticket unlocks only after server webhook verifies exact full transfer')}
                   </p>
                 </div>
               </>
@@ -327,7 +332,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                       color: '#2563eb'
                     }}
                   >
-                    Quét bằng App Ngân hàng 24/7
+                    {tx('Quét bằng App Ngân hàng 24/7', 'Scan with Banking App 24/7')}
                   </span>
                 </div>
 
@@ -348,7 +353,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                         color: '#64748b'
                       }}
                     >
-                      Trạng thái đơn & đối soát:
+                      {tx('Trạng thái đơn & đối soát:', 'Order & Reconciliation Status:')}
                     </span>
                     <span
                       style={{
@@ -371,10 +376,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                       }}
                     >
                       {currentBooking.paymentStatus === 'AMOUNT_MISMATCH'
-                        ? '⚠️ SAI SỐ TIỀN - TỪ CHỐI CẤP VÉ QR'
+                        ? tx('⚠️ SAI SỐ TIỀN - TỪ CHỐI CẤP VÉ QR', '⚠️ AMOUNT MISMATCH - QR LOCKED')
                         : currentBooking.status === 'EXPIRED'
-                        ? '⏰ QUÁ HẠN THANH TOÁN'
-                        : '⏳ ĐANG CHỜ XÁC NHẬN THANH TOÁN'}
+                        ? tx('⏰ QUÁ HẠN THANH TOÁN', '⏰ PAYMENT EXPIRED')
+                        : tx('⏳ ĐANG CHỜ XÁC NHẬN THANH TOÁN', '⏳ AWAITING PAYMENT VERIFICATION')}
                     </span>
                   </div>
 
@@ -391,8 +396,8 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: '#64748b' }}>Ngân hàng thụ hưởng:</span>
-                      <strong>MBBank (Ngân hàng Quân Đội)</strong>
+                      <span style={{ color: '#64748b' }}>{tx('Ngân hàng thụ hưởng:', 'Beneficiary Bank:')}</span>
+                      <strong>MBBank ({tx('Ngân hàng Quân Đội', 'Military Bank')})</strong>
                     </div>
                     <div
                       style={{
@@ -401,7 +406,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                         alignItems: 'center'
                       }}
                     >
-                      <span style={{ color: '#64748b' }}>Số tài khoản:</span>
+                      <span style={{ color: '#64748b' }}>{tx('Số tài khoản:', 'Account Number:')}</span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <strong>0912345678</strong>
                         <button
@@ -418,12 +423,12 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                             cursor: 'pointer'
                           }}
                         >
-                          {copiedField === 'acc' ? 'Đã chép' : 'Chép'}
+                          {copiedField === 'acc' ? tx('Đã chép', 'Copied') : tx('Chép', 'Copy')}
                         </button>
                       </div>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: '#64748b' }}>Chủ tài khoản:</span>
+                      <span style={{ color: '#64748b' }}>{tx('Chủ tài khoản:', 'Beneficiary Name:')}</span>
                       <strong>CONG TY DU LICH TRAVEL WITH ME</strong>
                     </div>
                     <div
@@ -433,9 +438,9 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                         alignItems: 'center'
                       }}
                     >
-                      <span style={{ color: '#64748b' }}>Số tiền cần thanh toán:</span>
+                      <span style={{ color: '#64748b' }}>{tx('Số tiền cần thanh toán:', 'Amount Due:')}</span>
                       <strong style={{ color: '#059669', fontSize: '1.05rem' }}>
-                        {expectedAmount.toLocaleString('vi-VN')} đ
+                        {formatPrice(expectedAmount)}
                       </strong>
                     </div>
                     <div
@@ -447,7 +452,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                         borderTop: '1px dashed #e2e8f0'
                       }}
                     >
-                      <span style={{ color: '#64748b' }}>Nội dung chuyển khoản:</span>
+                      <span style={{ color: '#64748b' }}>{tx('Nội dung chuyển khoản:', 'Transfer Content:')}</span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <code
                           style={{
@@ -474,7 +479,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                             cursor: 'pointer'
                           }}
                         >
-                          {copiedField === 'memo' ? 'Đã chép' : 'Chép'}
+                          {copiedField === 'memo' ? tx('Đã chép', 'Copied') : tx('Chép', 'Copy')}
                         </button>
                       </div>
                     </div>
@@ -497,7 +502,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                   >
                     <Lock size={16} />
                     <span>
-                      Vé điện tử QR hiện đang khóa. Hệ thống không cấp vé dựa trên thao tác bấm tay của người dùng mà chỉ mở khóa sau khi Webhook Ngân hàng xác nhận giao dịch hợp lệ.
+                      {tx(
+                        'Vé điện tử QR hiện đang khóa. Hệ thống không cấp vé dựa trên thao tác bấm tay của người dùng mà chỉ mở khóa sau khi Webhook Ngân hàng xác nhận giao dịch hợp lệ.',
+                        'QR E-Ticket is locked. Issuance cannot be forced manually and unlocks only after the bank webhook confirms a valid transfer.'
+                      )}
                     </span>
                   </div>
                 </div>
@@ -525,7 +533,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <Zap size={17} color="#38bdf8" />
                     <strong style={{ fontSize: '0.88rem' }}>
-                      Cổng Mô Phỏng Callback / Webhook Ngân Hàng (Kiểm thử Thực tế 2.1)
+                      {tx('Cổng Mô Phỏng Callback / Webhook Ngân Hàng (Kiểm thử Thực tế)', 'Bank Callback / Webhook Simulator (Live Integration)')}
                     </strong>
                   </div>
                   <button
@@ -547,12 +555,15 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                     }}
                   >
                     <RefreshCw size={13} />
-                    <span>{checkingStatus ? 'Đang đối soát...' : 'Kiểm tra trạng thái SQL'}</span>
+                    <span>{checkingStatus ? tx('Đang đối soát...', 'Checking SQL...') : tx('Kiểm tra trạng thái SQL', 'Check SQL Status')}</span>
                   </button>
                 </div>
 
                 <p style={{ fontSize: '0.78rem', color: '#94a3b8', margin: '0 0 12px' }}>
-                  Chọn kịch bản gửi gói tin Webhook tới <code>POST /api/payments/webhook/vietqr</code> để kiểm tra quy trình đối chiếu số tiền, chống giao dịch trùng và cấp vé QR:
+                  {tx(
+                    'Chọn kịch bản gửi gói tin Webhook tới POST /api/payments/webhook/vietqr để kiểm tra quy trình đối chiếu số tiền, chống giao dịch trùng và cấp vé QR:',
+                    'Simulate webhook payloads to POST /api/payments/webhook/vietqr to test amount reconciliation, duplicate blocking, and QR ticket issuance:'
+                  )}
                 </p>
 
                 <div
@@ -578,7 +589,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                       textAlign: 'left'
                     }}
                   >
-                    ✅ 1. Webhook Thanh toán ĐÚNG số tiền ({expectedAmount.toLocaleString('vi-VN')} đ) → Cấp vé QR
+                    {tx(
+                      `✅ 1. Webhook Thanh toán ĐÚNG số tiền (${formatPrice(expectedAmount)}) → Cấp vé QR`,
+                      `✅ 1. Exact Amount Paid (${formatPrice(expectedAmount)}) → Issue QR Ticket`
+                    )}
                   </button>
 
                   <button
@@ -597,7 +611,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                       textAlign: 'left'
                     }}
                   >
-                    ⚠️ 2. Webhook Thanh toán SAI số tiền (Thiếu 500.000 đ) → Từ chối cấp vé
+                    {tx(
+                      `⚠️ 2. Webhook Thanh toán SAI số tiền (Thiếu ${formatPrice(500000)}) → Từ chối cấp vé`,
+                      `⚠️ 2. Mismatched Amount (-${formatPrice(500000)}) → Reject QR Issuance`
+                    )}
                   </button>
 
                   <button
@@ -616,7 +633,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                       textAlign: 'left'
                     }}
                   >
-                    🔁 3. Webhook Giao dịch TRÙNG mã (#{lastTxId}) → Chặn xử lý lặp
+                    {tx(
+                      `🔁 3. Webhook Giao dịch TRÙNG mã (#${lastTxId}) → Chặn xử lý lặp`,
+                      `🔁 3. Duplicate Tx Webhook (#${lastTxId}) → Idempotent Guard`
+                    )}
                   </button>
 
                   <button
@@ -635,7 +655,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                       textAlign: 'left'
                     }}
                   >
-                    ⏰ 4. Webhook Đơn QUÁ HẠN / Thất bại → Hủy giữ chỗ
+                    {tx(
+                      '⏰ 4. Webhook Đơn QUÁ HẠN / Thất bại → Hủy giữ chỗ',
+                      '⏰ 4. Expired / Failed Payment → Release Reserved Slots'
+                    )}
                   </button>
                 </div>
               </div>
@@ -649,11 +672,11 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                 <div className="pass-brand">
                   <span className="brand-logo-text">TRAVEL WITH ME</span>
                   <span className="pass-type-badge">
-                    VÉ ĐIỆN TỬ DU LỊCH ĐÃ ĐỐI SOÁT VIETQR (E-TICKET)
+                    {tx('VÉ ĐIỆN TỬ DU LỊCH ĐÃ ĐỐI SOÁT VIETQR (E-TICKET)', 'VERIFIED VIETQR BOARDING PASS (E-TICKET)')}
                   </span>
                 </div>
                 <div className="pass-code-box">
-                  <span className="code-label">MÃ ĐƠN ĐẶT</span>
+                  <span className="code-label">{tx('MÃ ĐƠN ĐẶT', 'BOOKING CODE')}</span>
                   <strong className="code-value">{currentBooking.bookingCode}</strong>
                 </div>
               </div>
@@ -663,7 +686,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
 
                 <div className="pass-info-grid">
                   <div className="info-cell">
-                    <span className="cell-label">NGÀY KHỞI HÀNH</span>
+                    <span className="cell-label">{tx('NGÀY KHỞI HÀNH', 'DEPARTURE DATE')}</span>
                     <strong className="cell-value text-primary-700">
                       <Calendar size={14} className="inline mr-1" />
                       {currentBooking.departureDate}
@@ -671,7 +694,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                   </div>
 
                   <div className="info-cell">
-                    <span className="cell-label">NGÀY KẾT THÚC</span>
+                    <span className="cell-label">{tx('NGÀY KẾT THÚC', 'RETURN DATE')}</span>
                     <strong className="cell-value">
                       <Calendar size={14} className="inline mr-1" />
                       {currentBooking.returnDate}
@@ -679,28 +702,28 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                   </div>
 
                   <div className="info-cell">
-                    <span className="cell-label">TRƯỞNG ĐOÀN</span>
+                    <span className="cell-label">{tx('TRƯỞNG ĐOÀN', 'LEAD TRAVELER')}</span>
                     <strong className="cell-value">{currentBooking.contactName}</strong>
                   </div>
 
                   <div className="info-cell">
-                    <span className="cell-label">SỐ ĐIỆN THOẠI</span>
+                    <span className="cell-label">{tx('SỐ ĐIỆN THOẠI', 'PHONE NUMBER')}</span>
                     <strong className="cell-value">{currentBooking.contactPhone}</strong>
                   </div>
 
                   <div className="info-cell">
-                    <span className="cell-label">SỐ LƯỢNG HÀNH KHÁCH</span>
+                    <span className="cell-label">{tx('SỐ LƯỢNG HÀNH KHÁCH', 'PASSENGERS')}</span>
                     <strong className="cell-value">
                       <Users size={14} className="inline mr-1" />
-                      {currentBooking.totalPassengers} Khách ({currentBooking.numAdults} Lớn
-                      {currentBooking.numChildren > 0 ? `, ${currentBooking.numChildren} Trẻ` : ''})
+                      {currentBooking.totalPassengers} {tx('Khách', 'Pax')} ({currentBooking.numAdults} {tx('Lớn', 'Adult')}
+                      {currentBooking.numChildren > 0 ? `, ${currentBooking.numChildren} ${tx('Trẻ', 'Child')}` : ''})
                     </strong>
                   </div>
 
                   <div className="info-cell">
-                    <span className="cell-label">ĐÃ ĐỐI SOÁT THANH TOÁN</span>
+                    <span className="cell-label">{tx('ĐÃ ĐỐI SOÁT THANH TOÁN', 'VERIFIED PAYMENT')}</span>
                     <strong className="cell-value text-emerald font-bold">
-                      {expectedAmount.toLocaleString('vi-VN')} đ (PAID)
+                      {formatPrice(expectedAmount)} (PAID)
                     </strong>
                   </div>
                 </div>
@@ -727,11 +750,13 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                 <div className="ticket-security-notice">
                   <div className="notice-badge">
                     <ShieldCheck size={16} className="text-emerald" />
-                    <span>Vé điện tử có hiệu lực chính thức (Đã xác thực Webhook)</span>
+                    <span>{tx('Vé điện tử có hiệu lực chính thức (Đã xác thực Webhook)', 'Official Valid E-Ticket (Webhook Verified)')}</span>
                   </div>
                   <p>
-                    Quý khách vui lòng xuất trình mã QR này cho Hướng dẫn viên tại điểm tập trung
-                    vào ngày khởi hành. Có thể nhấn nút bên dưới để kiểm thử chống giao dịch trùng lặp (Idempotency).
+                    {tx(
+                      'Quý khách vui lòng xuất trình mã QR này cho Hướng dẫn viên tại điểm tập trung vào ngày khởi hành. Có thể nhấn nút bên dưới để kiểm thử chống giao dịch trùng lặp (Idempotency).',
+                      'Please present this QR code to your tour guide at the meeting point on departure day. You can also test duplicate webhook protection below.'
+                    )}
                   </p>
                   <button
                     type="button"
@@ -748,7 +773,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                       cursor: 'pointer'
                     }}
                   >
-                    🔁 Thử gửi lại Webhook giao dịch trùng (#{lastTxId})
+                    🔁 {tx(`Thử gửi lại Webhook giao dịch trùng (#${lastTxId})`, `Replay Duplicate Webhook (#${lastTxId})`)}
                   </button>
                 </div>
               </div>
@@ -767,9 +792,9 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
               }}
             >
               <strong style={{ fontSize: '0.78rem', color: '#334155', display: 'block', marginBottom: '6px' }}>
-                Nhật ký đối soát giao dịch SQL Server (dbo.payment_transactions):
+                {tx('Nhật ký đối soát giao dịch SQL Server (dbo.payment_transactions):', 'SQL Server Payment Audit Log (dbo.payment_transactions):')}
               </strong>
-              {transactions.slice(0, 3).map((tx, idx) => (
+              {transactions.slice(0, 3).map((txRow, idx) => (
                 <div
                   key={idx}
                   style={{
@@ -783,10 +808,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                   }}
                 >
                   <span>
-                    <strong>#{tx.gateway_tx_id}</strong> • {tx.tx_status}
+                    <strong>#{txRow.gateway_tx_id}</strong> • {txRow.tx_status}
                   </span>
                   <span>
-                    Thực nhận: <strong>{Number(tx.paid_amount || 0).toLocaleString('vi-VN')} đ</strong>
+                    {tx('Thực nhận:', 'Received:')} <strong>{formatPrice(txRow.paid_amount || 0)}</strong>
                   </span>
                 </div>
               ))}
@@ -799,7 +824,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
           {isPaymentVerified && (
             <button className="btn btn-outline" onClick={() => window.print()}>
               <Printer size={16} />
-              <span>In / Lưu Vé PDF</span>
+              <span>{tx('In / Lưu Vé PDF', 'Print / Save PDF Ticket')}</span>
             </button>
           )}
           <button
@@ -809,7 +834,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
               onOpenMyTrips();
             }}
           >
-            <span>Xem Danh Sách Chuyến Đi</span>
+            <span>{tx('Xem Danh Sách Chuyến Đi', 'View My Trips')}</span>
           </button>
         </div>
       </div>

@@ -159,11 +159,11 @@ export function NotificationsScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF9F5' },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
   topCard: {
     margin: 16,
     marginBottom: 10,
-    backgroundColor: '#0A192F',
+    backgroundColor: '#0A1F5C',
     borderRadius: 20,
     padding: 16
   },
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
   notifTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#0A192F',
+    color: '#0A1F5C',
     marginBottom: 4
   },
   notifMsg: {

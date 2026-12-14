@@ -1,90 +1,169 @@
 import React from 'react';
-import { Search, ArrowUpDown, X, Sparkles, Compass, Waves, Mountain, Palmtree, Landmark } from 'lucide-react';
+import { SlidersHorizontal, ArrowUpDown, Search, X } from 'lucide-react';
+import { useLocale } from '../context/LocaleContext';
 
 export function FilterBar({
   categories,
   selectedCategory,
   setSelectedCategory,
+  priceRange = 'all',
+  setPriceRange,
   keyword,
   setKeyword,
   sortBy,
   setSortBy,
-  totalResults
+  totalResults,
+  displayedCount,
+  onResetAll
 }) {
-  const getCategoryIcon = (name) => {
-    const n = name?.toLowerCase() || '';
-    if (n.includes('du thuyền') || n.includes('biển')) return <Waves size={15} />;
-    if (n.includes('núi') || n.includes('khám phá') || n.includes('sa pa')) return <Mountain size={15} />;
-    if (n.includes('nghỉ dưỡng') || n.includes('đảo')) return <Palmtree size={15} />;
-    if (n.includes('văn hóa') || n.includes('di sản')) return <Landmark size={15} />;
-    return <Sparkles size={15} />;
-  };
+  const { tx, translateCategory, formatPrice } = useLocale();
+  const visibleCount = typeof displayedCount === 'number' ? displayedCount : totalResults;
+
+  const hasActiveFilter =
+    selectedCategory !== 'all' ||
+    priceRange !== 'all' ||
+    Boolean(keyword && keyword.trim());
 
   return (
-    <div className="filter-bar-container">
-      {/* Categories Row with Icons */}
-      <div className="categories-pills-row">
-        <button
-          className={`category-pill ${selectedCategory === 'all' ? 'active' : ''}`}
-          onClick={() => setSelectedCategory('all')}
-        >
-          <Compass size={15} />
-          <span>Tất cả chủ đề</span>
-        </button>
-        {categories.map((cat) => (
-          <button
-            key={cat.id}
-            className={`category-pill ${selectedCategory === cat.id ? 'active' : ''}`}
-            onClick={() => setSelectedCategory(cat.id)}
-          >
-            {getCategoryIcon(cat.name)}
-            <span>{cat.name}</span>
-          </button>
-        ))}
+    <div>
+      {/* Section Header matching Horizon prototype */}
+      <div className="horizon-section-header">
+        <div>
+          <span className="horizon-kicker">{tx('Khám Phá Hành Trình', 'Discover Routes')}</span>
+          <h2 className="horizon-section-title">
+            {tx('Danh Sách Tour & Trải Nghiệm Chọn Lọc', 'Curated Tours & Experiences')}
+          </h2>
+        </div>
+        <div style={{ fontSize: '0.82rem', color: '#475569', fontWeight: 600 }}>
+          {visibleCount < totalResults ? (
+            <>
+              {tx('Hiển thị', 'Showing')}{' '}
+              <strong style={{ color: '#0a1f5c', fontWeight: 800 }}>{visibleCount}</strong>
+              {' / '}
+              <strong style={{ color: '#0d9488', fontWeight: 800 }}>{totalResults}</strong>{' '}
+              {tx('tour được đi & đánh giá cao nhất', 'most booked & reviewed tours')}
+            </>
+          ) : (
+            <>
+              {tx('Hiển thị', 'Showing')}{' '}
+              <strong style={{ color: '#0a1f5c', fontWeight: 800 }}>{totalResults}</strong>{' '}
+              {tx('hành trình phù hợp nhất', 'matching journeys')}
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Control Tools Bar */}
-      <div className="filter-tools-row glass-panel">
-        {/* Search Input with quick clear */}
-        <div className="search-input-wrapper">
-          <Search size={18} className="search-icon" />
-          <input
-            type="text"
-            className="search-input-field"
-            placeholder="Tìm theo tên tour, địa danh (VD: Hạ Long, Bà Nà, Fansipan, Phú Quốc...)"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-          />
-          {keyword && (
-            <button
-              className="btn-clear-search"
-              onClick={() => setKeyword('')}
-              title="Xóa tìm kiếm"
+      {/* Filter & Sort Bar */}
+      <div className="horizon-filter-bar">
+        <div className="filter-controls-left">
+          <button
+            type="button"
+            className="filter-dark-pill"
+            onClick={() => onResetAll?.()}
+            title={tx('Đặt lại toàn bộ bộ lọc', 'Reset all filters')}
+          >
+            <SlidersHorizontal size={15} />
+            <span>{tx('Bộ lọc', 'Filters')}</span>
+          </button>
+
+          <select
+            className="filter-select-clean"
+            aria-label={tx('Lọc theo loại hình tour', 'Filter by category')}
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+          >
+            <option value="all">{tx('Loại hình tour: Tất cả', 'Tour Type: All')}</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {translateCategory(cat.name)}
+              </option>
+            ))}
+          </select>
+
+          {setPriceRange && (
+            <select
+              className="filter-select-clean"
+              aria-label={tx('Lọc theo mức giá', 'Filter by price')}
+              value={priceRange}
+              onChange={(e) => setPriceRange(e.target.value)}
             >
-              <X size={15} />
+              <option value="all">{tx('Mức giá: Tất cả', 'Price Range: All')}</option>
+              <option value="under_4m">{tx('Dưới', 'Under')} {formatPrice(4000000)}</option>
+              <option value="4m_6m">{formatPrice(4000000)} — {formatPrice(6000000)}</option>
+              <option value="above_6m">{tx('Trên', 'Over')} {formatPrice(6000000)}</option>
+            </select>
+          )}
+
+          {/* Compact inline keyword box inside bar */}
+          <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+            <Search size={14} style={{ position: 'absolute', left: '10px', color: '#64748b', pointerEvents: 'none' }} />
+            <input
+              type="text"
+              className="filter-select-clean"
+              style={{ paddingLeft: '30px', paddingRight: keyword ? '28px' : '12px', minWidth: '200px' }}
+              placeholder={tx('Tìm tour, điểm đến...', 'Search tour or city...')}
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+            {keyword && (
+              <button
+                type="button"
+                onClick={() => setKeyword('')}
+                aria-label={tx('Xóa từ khóa', 'Clear keyword')}
+                style={{
+                  position: 'absolute',
+                  right: '8px',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: '#64748b',
+                  display: 'flex'
+                }}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={() => onResetAll?.()}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#e11d48',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                padding: '6px 8px'
+              }}
+            >
+              {tx('Xóa bộ lọc ✕', 'Clear Filters ✕')}
             </button>
           )}
         </div>
 
-        {/* Sorting Dropdown */}
-        <div className="sort-wrapper">
-          <ArrowUpDown size={16} className="text-primary-600" />
-          <span className="sort-label">Sắp xếp:</span>
-          <select
-            className="sort-select"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-          >
-            <option value="popular">🔥 Phổ biến nhất</option>
-            <option value="rating">⭐ Đánh giá cao nhất (5★)</option>
-            <option value="price_asc">📉 Giá từ thấp đến cao</option>
-            <option value="price_desc">📈 Giá từ cao xuống thấp</option>
-          </select>
-        </div>
-
-        {/* Counter Badge */}
-        <div className="results-counter">
-          Tìm thấy <span className="counter-badge">{totalResults}</span> tour phù hợp
+        {/* Right Sort Tabs */}
+        <div className="filter-sort-tabs">
+          <span style={{ color: '#64748b', display: 'inline-flex', marginRight: '4px' }}>
+            <ArrowUpDown size={14} />
+          </span>
+          {[
+            { key: 'popular', vi: 'Bán chạy', en: 'Popular' },
+            { key: 'rating', vi: 'Nổi bật (5★)', en: 'Top Rated' },
+            { key: 'price_asc', vi: 'Giá thấp', en: 'Price: Low' },
+            { key: 'price_desc', vi: 'Giá cao', en: 'Price: High' }
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={`filter-sort-tab ${sortBy === tab.key ? 'active' : ''}`}
+              onClick={() => setSortBy(tab.key)}
+            >
+              {tx(tab.vi, tab.en)}
+            </button>
+          ))}
         </div>
       </div>
     </div>

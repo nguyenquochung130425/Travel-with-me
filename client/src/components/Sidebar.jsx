@@ -21,7 +21,7 @@ export function Sidebar({
   onOpenNotifications,
   unreadNotificationsCount = 0
 }) {
-  const { t } = useLocale();
+  const { t, tx, language } = useLocale();
 
   // Menu bên trái CHỈ hiển thị khi tài khoản Admin đã đăng nhập
   const isAuthenticatedAdmin = Boolean(
@@ -32,7 +32,9 @@ export function Sidebar({
   }
 
   const displayName =
-    authUser.fullName?.trim() || authUser.email?.split('@')[0] || 'Quản trị viên';
+    language === 'en' && authUser.fullName === 'Quản Trị Viên Hệ Thống'
+      ? 'System Admin'
+      : authUser.fullName?.trim() || authUser.email?.split('@')[0] || tx('Quản trị viên', 'Administrator');
   const eloScore = authUser.elo ?? 1000;
 
   const handleNavClick = (action) => {
@@ -50,7 +52,7 @@ export function Sidebar({
       )}
 
       {/* Admin Left Sidebar Element */}
-      <aside className={`app-sidebar ${isOpen ? 'sidebar-open' : 'sidebar-closed'}`} aria-label="Menu quản trị bên trái">
+      <aside className={`app-sidebar ${isOpen ? 'sidebar-open' : 'sidebar-closed'}`} aria-label={tx('Menu quản trị bên trái', 'Left admin navigation')}>
         {/* Sidebar Header */}
         <div className="sidebar-header">
           <div
@@ -65,7 +67,7 @@ export function Sidebar({
                 <span className="sidebar-title">
                   TRAVEL <span className="highlight">ADMIN</span>
                 </span>
-                <span className="sidebar-subtitle">Bảng Điều Khiển Quản Trị</span>
+                <span className="sidebar-subtitle">{tx('Bảng Điều Khiển Quản Trị', 'Enterprise Admin Console')}</span>
               </div>
             )}
           </div>
@@ -74,8 +76,8 @@ export function Sidebar({
             type="button"
             className="sidebar-toggle-btn"
             onClick={onToggle}
-            title={isOpen ? 'Thu gọn menu (Ẩn)' : 'Mở rộng menu'}
-            aria-label={isOpen ? 'Thu gọn menu' : 'Mở rộng menu'}
+            title={isOpen ? tx('Thu gọn menu (Ẩn)', 'Collapse menu') : tx('Mở rộng menu', 'Expand menu')}
+            aria-label={isOpen ? tx('Thu gọn menu', 'Collapse menu') : tx('Mở rộng menu', 'Expand menu')}
           >
             {isOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
           </button>
@@ -84,7 +86,7 @@ export function Sidebar({
         {/* Navigation Menu List */}
         <div className="sidebar-content">
           <div className="sidebar-section-label admin-label">
-            {isOpen ? <span>QUẢN TRỊ HỆ THỐNG</span> : <span>ADM</span>}
+            {isOpen ? <span>{tx('QUẢN TRỊ HỆ THỐNG', 'SYSTEM ADMIN')}</span> : <span>ADM</span>}
           </div>
 
           <nav className="sidebar-nav">
@@ -93,7 +95,7 @@ export function Sidebar({
               type="button"
               className={`sidebar-nav-item admin-item ${currentView === 'admin' ? 'active' : ''}`}
               onClick={() => handleNavClick(() => setCurrentView('admin'))}
-              title="Kênh Quản Trị"
+              title={t('adminPortal')}
             >
               <div className="nav-item-icon">
                 <Shield size={20} />
@@ -111,16 +113,16 @@ export function Sidebar({
               type="button"
               className="sidebar-nav-item"
               onClick={() => handleNavClick(openRoleModal)}
-              title="Ma trận Phân Quyền (RBAC)"
+              title={tx('Ma trận Phân Quyền (RBAC)', 'RBAC Role Assignment')}
             >
               <div className="nav-item-icon text-amber">
                 <Key size={20} />
               </div>
-              {isOpen && <span className="nav-item-text">Phân Quyền (RBAC)</span>}
+              {isOpen && <span className="nav-item-text">{tx('Phân Quyền (RBAC)', 'Permissions (RBAC)')}</span>}
             </button>
 
             <div className="sidebar-section-label">
-              {isOpen ? <span>CỔNG KHÁCH HÀNG</span> : <span>•••</span>}
+              {isOpen ? <span>{tx('CỔNG KHÁCH HÀNG', 'CLIENT PORTAL')}</span> : <span>•••</span>}
             </div>
 
             {/* 3. Khám Phá Tour */}
@@ -222,7 +224,7 @@ export function Sidebar({
             <div
               className="sidebar-user-avatar-wrap cursor-pointer"
               onClick={openRoleModal}
-              title="Quản lý phân quyền vai trò (RBAC)"
+              title={tx('Quản lý phân quyền vai trò (RBAC)', 'Manage Roles & Permissions (RBAC)')}
             >
               <div className="sidebar-user-avatar">
                 {authUser.avatar ? (
@@ -250,8 +252,8 @@ export function Sidebar({
                 type="button"
                 className="sidebar-logout-btn"
                 onClick={onLogout}
-                title="Đăng xuất"
-                aria-label="Đăng xuất"
+                title={t('logout')}
+                aria-label={t('logout')}
               >
                 <LogOut size={16} />
               </button>

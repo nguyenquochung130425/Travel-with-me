@@ -3,6 +3,7 @@ import {
   X, ShieldCheck, Clock, Tag, ArrowRight, Check, AlertCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { useLocale } from '../context/LocaleContext';
 
 export function BookingModal({
   bookingDraft,
@@ -10,6 +11,7 @@ export function BookingModal({
   onBookingSuccess,
   authUser
 }) {
+  const { tx, formatPrice } = useLocale();
   const { tour, schedule, numAdults, numChildren, numInfants, totalPrice } = bookingDraft;
 
   // Countdown timer for 15-minute slot reservation (Overbooking lock)
@@ -77,7 +79,7 @@ export function BookingModal({
     setCouponError('');
     const code = couponCode.toUpperCase().trim();
     if (!code) {
-      setCouponError('Vui lòng nhập mã ưu đãi');
+      setCouponError(tx('Vui lòng nhập mã ưu đãi', 'Please enter a promo code'));
       return;
     }
 
@@ -93,14 +95,14 @@ export function BookingModal({
         setAppliedCoupon({
           code: json.data.code,
           discountAmount: Number(json.data.discountAmount) || 0,
-          description: json.data.description || `Đã áp dụng mã ${json.data.code}`
+          description: json.data.description || tx(`Đã áp dụng mã ${json.data.code}`, `Applied promo ${json.data.code}`)
         });
       } else {
         setAppliedCoupon(null);
-        setCouponError(json.message || 'Mã ưu đãi không hợp lệ hoặc đã hết hạn');
+        setCouponError(json.message || tx('Mã ưu đãi không hợp lệ hoặc đã hết hạn', 'Promo code is invalid or expired'));
       }
     } catch {
-      setCouponError('Không thể kiểm tra mã giảm giá lúc này. Vui lòng thử lại!');
+      setCouponError(tx('Không thể kiểm tra mã giảm giá lúc này. Vui lòng thử lại!', 'Unable to validate coupon right now. Please try again!'));
     } finally {
       setCouponLoading(false);
     }
@@ -113,21 +115,26 @@ export function BookingModal({
   const handleSubmitBooking = async () => {
     setFormError('');
     if (timeLeft <= 0) {
-      setFormError('Phiên giữ chỗ 15 phút đã hết hạn. Vui lòng đóng cửa sổ và chọn lại lịch khởi hành để đảm bảo còn chỗ!');
+      setFormError(
+        tx(
+          'Phiên giữ chỗ 15 phút đã hết hạn. Vui lòng đóng cửa sổ và chọn lại lịch khởi hành để đảm bảo còn chỗ!',
+          'Your 15-minute reservation lock has expired. Please close and reselect your schedule to secure seats!'
+        )
+      );
       return;
     }
     if (!contactName.trim() || !contactPhone.trim() || !contactEmail.trim()) {
-      setFormError('Vui lòng điền đầy đủ Họ tên, Số điện thoại và Email người liên hệ.');
+      setFormError(tx('Vui lòng điền đầy đủ Họ tên, Số điện thoại và Email người liên hệ.', 'Please complete Full Name, Phone Number, and Contact Email.'));
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
-      setFormError('Địa chỉ Email liên hệ không đúng định dạng.');
+      setFormError(tx('Địa chỉ Email liên hệ không đúng định dạng.', 'Invalid contact email format.'));
       return;
     }
 
     const token = localStorage.getItem('twm_token') || '';
     if (!token) {
-      setFormError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để hoàn tất đặt tour.');
+      setFormError(tx('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để hoàn tất đặt tour.', 'Your session expired. Please sign in again to complete booking.'));
       return;
     }
 
@@ -183,12 +190,12 @@ export function BookingModal({
         onBookingSuccess(json.data);
       } else {
         setIsSubmitting(false);
-        setFormError(json.message || 'Đặt tour không thành công. Vui lòng thử lại!');
+        setFormError(json.message || tx('Đặt tour không thành công. Vui lòng thử lại!', 'Booking failed. Please try again!'));
       }
     } catch (err) {
       console.error('Lỗi khi gửi yêu cầu đặt tour:', err);
       setIsSubmitting(false);
-      setFormError('Không thể kết nối máy chủ để đặt tour. Vui lòng thử lại!');
+      setFormError(tx('Không thể kết nối máy chủ để đặt tour. Vui lòng thử lại!', 'Unable to reach server for booking. Please try again!'));
     }
   };
 
@@ -198,7 +205,7 @@ export function BookingModal({
         {/* Modal Header */}
         <div className="booking-modal-header">
           <div className="booking-header-title">
-            <h3 className="modal-title">Xác Nhận Đặt Tour & Thanh Toán</h3>
+            <h3 className="modal-title">{tx('Xác Nhận Đặt Tour & Thanh Toán', 'Confirm Booking & Payment')}</h3>
             <span className="booking-tour-name">{tour.title}</span>
           </div>
 
@@ -211,7 +218,8 @@ export function BookingModal({
         <div className="reservation-timer-banner">
           <Clock size={16} className="text-amber animate-spin-slow" />
           <span>
-            Hệ thống đang tạm giữ <strong>{numAdults + numChildren}</strong> chỗ cho bạn trong:{' '}
+            {tx('Hệ thống đang tạm giữ', 'Holding')} <strong>{numAdults + numChildren}</strong>{' '}
+            {tx('chỗ cho bạn trong:', 'seat(s) for you for:')}{' '}
             <strong className="timer-digits text-amber">{formatTime(timeLeft)}</strong>
           </span>
         </div>
@@ -223,20 +231,20 @@ export function BookingModal({
             <div className="booking-left-forms">
               {/* 1. Contact Information */}
               <div className="form-card-block">
-                <h4 className="block-title">1. Thông tin người đại diện đặt vé</h4>
+                <h4 className="block-title">{tx('1. Thông tin người đại diện đặt vé', '1. Primary Contact Details')}</h4>
                 <div className="form-row-grid">
                   <div className="form-field">
-                    <label>Họ và tên *</label>
+                    <label>{tx('Họ và tên *', 'Full Name *')}</label>
                     <input
                       type="text"
                       className="form-control"
                       value={contactName}
                       onChange={(e) => setContactName(e.target.value)}
-                      placeholder="Nguyễn Văn A"
+                      placeholder={tx('Nguyễn Văn A', 'John Doe')}
                     />
                   </div>
                   <div className="form-field">
-                    <label>Số điện thoại *</label>
+                    <label>{tx('Số điện thoại *', 'Phone Number *')}</label>
                     <input
                       type="tel"
                       className="form-control"
@@ -246,7 +254,7 @@ export function BookingModal({
                     />
                   </div>
                   <div className="form-field form-full">
-                    <label>Email nhận vé điện tử & Hóa đơn *</label>
+                    <label>{tx('Email nhận vé điện tử & Hóa đơn *', 'Email for E-Ticket & Invoice *')}</label>
                     <input
                       type="email"
                       className="form-control"
@@ -260,19 +268,27 @@ export function BookingModal({
 
               {/* 2. Passengers Details */}
               <div className="form-card-block">
-                <h4 className="block-title">2. Danh sách hành khách đi cùng ({totalPassengers} người)</h4>
+                <h4 className="block-title">{tx('2. Danh sách hành khách đi cùng', '2. Passenger Manifest')} ({totalPassengers} {tx('người', 'pax')})</h4>
                 <div className="passengers-list">
                   {passengers.map((p, idx) => (
                     <div key={idx} className="passenger-entry-box">
                       <div className="passenger-badge">
-                        <span>Khách {idx + 1} ({p.passengerType === 'ADULT' ? 'Người lớn' : p.passengerType === 'CHILD' ? 'Trẻ em' : 'Em bé'})</span>
+                        <span>
+                          {tx('Khách', 'Passenger')} {idx + 1} (
+                          {p.passengerType === 'ADULT'
+                            ? tx('Người lớn', 'Adult')
+                            : p.passengerType === 'CHILD'
+                            ? tx('Trẻ em', 'Child')
+                            : tx('Em bé', 'Infant')}
+                          )
+                        </span>
                       </div>
                       <div className="form-row-grid">
                         <div className="form-field">
                           <input
                             type="text"
                             className="form-control"
-                            placeholder="Họ và tên hành khách"
+                            placeholder={tx('Họ và tên hành khách', 'Passenger full name')}
                             value={p.fullName}
                             onChange={(e) => updatePassenger(idx, 'fullName', e.target.value)}
                           />
@@ -281,7 +297,7 @@ export function BookingModal({
                           <input
                             type="date"
                             className="form-control"
-                            title="Ngày sinh"
+                            title={tx('Ngày sinh', 'Date of Birth')}
                             value={p.birthDate}
                             onChange={(e) => updatePassenger(idx, 'birthDate', e.target.value)}
                           />
@@ -290,7 +306,7 @@ export function BookingModal({
                           <input
                             type="text"
                             className="form-control"
-                            placeholder="CCCD / Hộ chiếu (Nếu có)"
+                            placeholder={tx('CCCD / Hộ chiếu (Nếu có)', 'ID / Passport No. (Optional)')}
                             value={p.idCardNumber}
                             onChange={(e) => updatePassenger(idx, 'idCardNumber', e.target.value)}
                           />
@@ -300,11 +316,11 @@ export function BookingModal({
                   ))}
                 </div>
                 <div className="form-field mt-3">
-                  <label>Ghi chú yêu cầu đặc biệt (Ăn chay, dị ứng, tầng khách sạn...)</label>
+                  <label>{tx('Ghi chú yêu cầu đặc biệt (Ăn chay, dị ứng, tầng khách sạn...)', 'Special Requests (Dietary, allergies, hotel preference...)')}</label>
                   <textarea
                     className="form-control"
                     rows={2}
-                    placeholder="Nhập ghi chú gửi đến hướng dẫn viên..."
+                    placeholder={tx('Nhập ghi chú gửi đến hướng dẫn viên...', 'Add notes for your tour guide...')}
                     value={specialNotes}
                     onChange={(e) => setSpecialNotes(e.target.value)}
                   ></textarea>
@@ -313,7 +329,7 @@ export function BookingModal({
 
               {/* 3. Multi-Channel Payment Options */}
               <div className="form-card-block">
-                <h4 className="block-title">3. Lựa chọn hình thức thanh toán</h4>
+                <h4 className="block-title">{tx('3. Lựa chọn hình thức thanh toán', '3. Select Payment Method')}</h4>
                 <div className="payment-options-grid">
                   {/* VNPay */}
                   <label className={`payment-card ${paymentMethod === 'VNPAY' ? 'active' : ''}`}>
@@ -324,8 +340,8 @@ export function BookingModal({
                       onChange={() => setPaymentMethod('VNPAY')}
                     />
                     <div className="payment-info">
-                      <strong>Cổng VNPay (Thẻ ATM / QR / Mobile Banking)</strong>
-                      <small>Thanh toán bảo mật tức thì, xác nhận tự động</small>
+                      <strong>{tx('Cổng VNPay (Thẻ ATM / QR / Mobile Banking)', 'VNPay Gateway (ATM / QR / Banking)')}</strong>
+                      <small>{tx('Thanh toán bảo mật tức thì, xác nhận tự động', 'Instant secure payment, automated confirmation')}</small>
                     </div>
                   </label>
 
@@ -338,8 +354,8 @@ export function BookingModal({
                       onChange={() => setPaymentMethod('MOMO')}
                     />
                     <div className="payment-info">
-                      <strong>Ví điện tử MoMo</strong>
-                      <small>Quét mã QR qua ứng dụng MoMo</small>
+                      <strong>{tx('Ví điện tử MoMo', 'MoMo E-Wallet')}</strong>
+                      <small>{tx('Quét mã QR qua ứng dụng MoMo', 'Scan QR code with the MoMo app')}</small>
                     </div>
                   </label>
 
@@ -352,8 +368,8 @@ export function BookingModal({
                       onChange={() => setPaymentMethod('VIETQR')}
                     />
                     <div className="payment-info">
-                      <strong>Chuyển khoản VietQR Nhanh 24/7</strong>
-                      <small>Tự động tạo mã QR có số tiền và nội dung chuyển khoản</small>
+                      <strong>{tx('Chuyển khoản VietQR Nhanh 24/7', 'VietQR Instant Bank Transfer 24/7')}</strong>
+                      <small>{tx('Tự động tạo mã QR có số tiền và nội dung chuyển khoản', 'Auto-generated QR with exact amount & transfer reference')}</small>
                     </div>
                   </label>
 
@@ -366,8 +382,8 @@ export function BookingModal({
                       onChange={() => setPaymentMethod('STRIPE')}
                     />
                     <div className="payment-info">
-                      <strong>Thẻ Quốc Tế (Visa / Mastercard / JCB)</strong>
-                      <small>Tích hợp cổng thanh toán bảo mật Stripe</small>
+                      <strong>{tx('Thẻ Quốc Tế (Visa / Mastercard / JCB)', 'International Card (Visa / Mastercard / JCB)')}</strong>
+                      <small>{tx('Tích hợp cổng thanh toán bảo mật Stripe', 'Secured by Stripe checkout')}</small>
                     </div>
                   </label>
 
@@ -380,8 +396,8 @@ export function BookingModal({
                       onChange={() => setPaymentMethod('CASH')}
                     />
                     <div className="payment-info">
-                      <strong>Thanh toán tại văn phòng công ty</strong>
-                      <small>Giữ chỗ trong 24h, thanh toán trực tiếp</small>
+                      <strong>{tx('Thanh toán tại văn phòng công ty', 'Pay at Travel Office')}</strong>
+                      <small>{tx('Giữ chỗ trong 24h, thanh toán trực tiếp', 'Hold booking for 24h, pay in person')}</small>
                     </div>
                   </label>
                 </div>
@@ -400,12 +416,12 @@ export function BookingModal({
                       />
                     </div>
                     <div className="qr-transfer-instructions">
-                      <h5>Hướng dẫn thanh toán VietQR 24/7:</h5>
-                      <p>Ngân hàng: <strong>MBBank (Ngân hàng Quân Đội)</strong></p>
-                      <p>Số tài khoản: <strong>0912345678</strong></p>
-                      <p>Chủ tài khoản: <strong>CONG TY DU LICH TRAVEL WITH ME</strong></p>
-                      <p>Số tiền: <strong className="text-emerald">{finalPaymentAmount.toLocaleString('vi-VN')} đ</strong></p>
-                      <p>Cú pháp đối soát: <strong>TWMPAY &lt;Mã_Đơn&gt;</strong> (sẽ tự động tạo chính xác ngay bước sau)</p>
+                      <h5>{tx('Hướng dẫn thanh toán VietQR 24/7:', 'VietQR 24/7 Transfer Instructions:')}</h5>
+                      <p>{tx('Ngân hàng:', 'Bank:')} <strong>MBBank ({tx('Ngân hàng Quân Đội', 'Military Bank')})</strong></p>
+                      <p>{tx('Số tài khoản:', 'Account Number:')} <strong>0912345678</strong></p>
+                      <p>{tx('Chủ tài khoản:', 'Beneficiary:')} <strong>CONG TY DU LICH TRAVEL WITH ME</strong></p>
+                      <p>{tx('Số tiền:', 'Amount:')} <strong className="text-emerald">{formatPrice(finalPaymentAmount)}</strong></p>
+                      <p>{tx('Cú pháp đối soát:', 'Transfer Memo:')} <strong>TWMPAY &lt;{tx('Mã_Đơn', 'BookingCode')}&gt;</strong> ({tx('sẽ tự động tạo chính xác ngay bước sau', 'generated automatically at next step')})</p>
                     </div>
                   </div>
                 )}
@@ -415,17 +431,19 @@ export function BookingModal({
             {/* RIGHT: Order Summary & Coupon & Submit */}
             <div className="booking-right-summary">
               <div className="order-summary-card glass-panel">
-                <h4 className="summary-title">Tóm tắt đơn đặt tour</h4>
+                <h4 className="summary-title">{tx('Tóm tắt đơn đặt tour', 'Booking Summary')}</h4>
 
                 <div className="summary-tour-meta">
                   <img src={tour.thumbnailUrl} alt="tour" className="meta-thumb" />
                   <div>
                     <h5 className="meta-title">{tour.title}</h5>
                     <p className="meta-dates">
-                      Khởi hành: <strong>{schedule.departureDate}</strong>
+                      {tx('Khởi hành:', 'Departure:')} <strong>{schedule.departureDate}</strong>
                     </p>
                     <p className="meta-passengers">
-                      Hành khách: {numAdults} Lớn{numChildren > 0 ? `, ${numChildren} Trẻ` : ''}{numInfants > 0 ? `, ${numInfants} Bé` : ''}
+                      {tx('Hành khách:', 'Passengers:')} {numAdults} {tx('Lớn', 'Adult(s)')}
+                      {numChildren > 0 ? `, ${numChildren} ${tx('Trẻ', 'Child')}` : ''}
+                      {numInfants > 0 ? `, ${numInfants} ${tx('Bé', 'Infant')}` : ''}
                     </p>
                   </div>
                 </div>
@@ -436,13 +454,13 @@ export function BookingModal({
                 <div className="coupon-box">
                   <label className="coupon-label">
                     <Tag size={15} />
-                    <span>Mã giảm giá / Voucher:</span>
+                    <span>{tx('Mã giảm giá / Voucher:', 'Promo Code / Voucher:')}</span>
                   </label>
                   <div className="coupon-input-group">
                     <input
                       type="text"
                       className="coupon-input"
-                      placeholder="Nhập mã (WELCOME2026, TRAVEL2026, SUMMER500K)"
+                      placeholder={tx('Nhập mã (WELCOME2026, TRAVEL2026, SUMMER500K)', 'Enter code (WELCOME2026, TRAVEL2026, SUMMER500K)')}
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value)}
                     />
@@ -452,20 +470,20 @@ export function BookingModal({
                       onClick={handleApplyCoupon}
                       disabled={couponLoading}
                     >
-                      {couponLoading ? 'Kiểm tra...' : 'Áp dụng'}
+                      {couponLoading ? tx('Kiểm tra...', 'Checking...') : tx('Áp dụng', 'Apply')}
                     </button>
                   </div>
                   {appliedCoupon && (
                     <div className="coupon-success-msg" style={{ justifyContent: 'space-between' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                         <Check size={14} />
-                        <span>Đã áp dụng: {appliedCoupon.description}</span>
+                        <span>{tx('Đã áp dụng:', 'Applied:')} {appliedCoupon.description}</span>
                       </span>
                       <button
                         type="button"
                         onClick={() => { setAppliedCoupon(null); setCouponCode(''); }}
                         style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#047857', fontWeight: 700 }}
-                        title="Gỡ mã ưu đãi"
+                        title={tx('Gỡ mã ưu đãi', 'Remove coupon')}
                       >
                         ✕
                       </button>
@@ -484,24 +502,24 @@ export function BookingModal({
                 {/* Calculation Rows */}
                 <div className="summary-calc-rows">
                   <div className="calc-row">
-                    <span>Tổng tiền gốc:</span>
-                    <span>{totalPrice.toLocaleString('vi-VN')} đ</span>
+                    <span>{tx('Tổng tiền gốc:', 'Subtotal:')}</span>
+                    <span>{formatPrice(totalPrice)}</span>
                   </div>
                   {discountVal > 0 && (
                     <div className="calc-row discount-row text-emerald">
-                      <span>Khuyến mãi ({appliedCoupon?.code}):</span>
-                      <span>- {discountVal.toLocaleString('vi-VN')} đ</span>
+                      <span>{tx('Khuyến mãi', 'Discount')} ({appliedCoupon?.code}):</span>
+                      <span>- {formatPrice(discountVal)}</span>
                     </div>
                   )}
                   <div className="calc-row">
-                    <span>Bảo hiểm du lịch:</span>
-                    <span className="text-emerald font-bold">Miễn phí (Tặng kèm)</span>
+                    <span>{tx('Bảo hiểm du lịch:', 'Travel Insurance:')}</span>
+                    <span className="text-emerald font-bold">{tx('Miễn phí (Tặng kèm)', 'Complimentary (Included)')}</span>
                   </div>
                   <div className="summary-divider"></div>
                   <div className="calc-row final-row">
-                    <span>Tổng thanh toán:</span>
+                    <span>{tx('Tổng thanh toán:', 'Total Payable:')}</span>
                     <strong className="final-price text-emerald">
-                      {finalPaymentAmount.toLocaleString('vi-VN')} đ
+                      {formatPrice(finalPaymentAmount)}
                     </strong>
                   </div>
                 </div>
@@ -521,12 +539,12 @@ export function BookingModal({
                   disabled={isSubmitting || timeLeft <= 0}
                 >
                   {isSubmitting ? (
-                    <span>Đang xử lý giao dịch...</span>
+                    <span>{tx('Đang xử lý giao dịch...', 'Processing booking...')}</span>
                   ) : timeLeft <= 0 ? (
-                    <span>Hết thời gian giữ chỗ</span>
+                    <span>{tx('Hết thời gian giữ chỗ', 'Reservation Expired')}</span>
                   ) : (
                     <>
-                      <span>Hoàn Tất Đặt Chỗ</span>
+                      <span>{tx('Hoàn Tất Đặt Chỗ', 'Complete Booking')}</span>
                       <ArrowRight size={18} />
                     </>
                   )}
@@ -534,7 +552,7 @@ export function BookingModal({
 
                 <div className="guarantee-box">
                   <ShieldCheck size={16} className="text-emerald" />
-                  <span>Cam kết bảo mật giao dịch & Giữ giá tốt nhất</span>
+                  <span>{tx('Cam kết bảo mật giao dịch & Giữ giá tốt nhất', 'Guaranteed secure checkout & best price protection')}</span>
                 </div>
               </div>
             </div>

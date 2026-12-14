@@ -1,7 +1,19 @@
 /* TRAVEL WITH ME - DESIGN SYSTEM (VANILLA CSS - LUXURY TRAVEL EDITION) */
 :root {
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Be Vietnam Pro', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Be Vietnam Pro', system-ui, sans-serif;
   --font-serif: 'Playfair Display', Georgia, serif;
+
+  /* Horizon Dual-Menu Travel Palette */
+  --horizon-sand: #f8fafc;
+  --horizon-mist: #eff4f8;
+  --horizon-ocean: #0a1f5c;
+  --horizon-ocean-dark: #06133b;
+  --horizon-teal: #0d9488;
+  --horizon-teal-dark: #0f766e;
+  --horizon-sunset: #f59e0b;
+  --horizon-slate-ink: #0f172a;
+  --horizon-slate-muted: #475569;
 
   /* Primary Ocean & Sky Palette */
   --primary-50: #f0f9ff;

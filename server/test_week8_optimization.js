@@ -90,6 +90,19 @@ async function runWeek8Tests() {
     'W8-RBAC-03: STAFF xem được reviews (200) nhưng bị chặn ẩn đánh giá & tạo coupon (HTTP 403)'
   );
 
+  // 3b. Admin không được tự hạ/đổi vai trò của chính mình (chỉ phân quyền cho tài khoản khác)
+  const adminSelfId = adminLogin.data?.data?.userId ?? adminLogin.data?.data?.user?.userId;
+  const adminSelfRoleChange = await api(`/api/admin/users/${adminSelfId}/role`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ role: 'USER' })
+  });
+  assert(
+    Boolean(adminSelfId) && adminSelfRoleChange.status === 403,
+    'W8-RBAC-03b: Chặn Admin tự thay đổi vai trò của chính mình (HTTP 403 — chỉ phân quyền cho tài khoản khác)',
+    `adminSelfId=${adminSelfId}, status=${adminSelfRoleChange.status}`
+  );
+
   // 4. Coupon Validation SQL Server + Admin Coupon CRUD
   const couponCodeTest = `W8TEST${Date.now().toString().slice(-5)}`;
   const createCouponRes = await api('/api/admin/coupons', {

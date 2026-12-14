@@ -6,7 +6,7 @@ import {
 import { useLocale } from '../context/LocaleContext';
 
 export function TourDetailModal({ tour, onClose, onStartBooking }) {
-  const { formatPrice, t } = useLocale();
+  const { language, formatPrice, t, tx, translateCity, formatDuration } = useLocale();
   const [activeTab, setActiveTab] = useState('itinerary'); // 'itinerary' | 'policy' | 'reviews' | 'map'
   const [selectedScheduleId, setSelectedScheduleId] = useState(
     tour.schedules[0] ? tour.schedules[0].id : null
@@ -58,11 +58,16 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
   const handleProceedBooking = () => {
     setBookingError('');
     if (!selectedSchedule) {
-      setBookingError('Chưa có lịch khởi hành khả dụng cho tour này.');
+      setBookingError(tx('Chưa có lịch khởi hành khả dụng cho tour này.', 'No available departure schedule for this tour yet.'));
       return;
     }
     if (availableSlots < adults + children) {
-      setBookingError(`Rất tiếc! Đợt khởi hành này chỉ còn ${Math.max(0, availableSlots)} chỗ trống.`);
+      setBookingError(
+        tx(
+          `Rất tiếc! Đợt khởi hành này chỉ còn ${Math.max(0, availableSlots)} chỗ trống.`,
+          `Sorry! Only ${Math.max(0, availableSlots)} spot(s) left for this departure.`
+        )
+      );
       return;
     }
     onStartBooking({
@@ -84,18 +89,20 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
         <div className="detail-modal-header">
           <div className="header-tags">
             <span className="badge badge-emerald">
-              {tour.durationDays} Ngày {tour.durationNights} Đêm
+              {formatDuration(tour.durationDays, tour.durationNights)}
             </span>
             <span className="badge badge-blue">
               {tour.transportType === 'PLANE' ? <Plane size={12} /> : <Bus size={12} />}
-              {tour.transportType === 'PLANE' ? ' Máy bay khứ hồi' : ' Xe Limousine VIP'}
+              {tour.transportType === 'PLANE'
+                ? tx(' Máy bay khứ hồi', ' Round-trip Flight')
+                : tx(' Xe Limousine VIP', ' VIP Limousine Coach')}
             </span>
             <span className="badge badge-amber">
-              <Star size={12} fill="#92400e" /> {tour.ratingAverage} ({tour.reviewCount} đánh giá)
+              <Star size={12} fill="#92400e" /> {tour.ratingAverage} ({tour.reviewCount} {tx('đánh giá', 'reviews')})
             </span>
           </div>
 
-          <button className="btn-close-modal" onClick={onClose} title="Đóng">
+          <button className="btn-close-modal" onClick={onClose} title={tx('Đóng', 'Close')}>
             <X size={22} />
           </button>
         </div>
@@ -106,7 +113,10 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
           <h2 className="detail-tour-title">{tour.title}</h2>
           <div className="detail-route-info">
             <MapPin size={16} className="text-primary-600" />
-            <span>Khởi hành: <strong>{tour.departureCity}</strong> — Điểm đến: <strong>{tour.destinationCity}</strong></span>
+            <span>
+              {tx('Khởi hành:', 'Departure:')} <strong>{translateCity(tour.departureCity)}</strong> — {tx('Điểm đến:', 'Destination:')}{' '}
+              <strong>{translateCity(tour.destinationCity)}</strong>
+            </span>
           </div>
 
           {/* Photo Gallery with Thumbnail selector */}
@@ -140,28 +150,28 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                   onClick={() => setActiveTab('itinerary')}
                 >
                   <Calendar size={16} />
-                  <span>Lịch trình chi tiết</span>
+                  <span>{tx('Lịch trình chi tiết', 'Detailed Itinerary')}</span>
                 </button>
                 <button
                   className={`tab-btn ${activeTab === 'policy' ? 'active' : ''}`}
                   onClick={() => setActiveTab('policy')}
                 >
                   <ShieldCheck size={16} />
-                  <span>Dịch vụ & Chính sách</span>
+                  <span>{tx('Dịch vụ & Chính sách', 'Services & Policy')}</span>
                 </button>
                 <button
                   className={`tab-btn ${activeTab === 'map' ? 'active' : ''}`}
                   onClick={() => setActiveTab('map')}
                 >
                   <Map size={16} />
-                  <span>Bản đồ lộ trình</span>
+                  <span>{tx('Bản đồ lộ trình', 'Route Map')}</span>
                 </button>
                 <button
                   className={`tab-btn ${activeTab === 'reviews' ? 'active' : ''}`}
                   onClick={() => setActiveTab('reviews')}
                 >
                   <MessageSquare size={16} />
-                  <span>Đánh giá ({tour.reviewCount})</span>
+                  <span>{tx('Đánh giá', 'Reviews')} ({tour.reviewCount})</span>
                 </button>
               </div>
 
@@ -176,7 +186,7 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                     {tour.itineraries.map((item) => (
                       <div key={item.dayNumber} className="timeline-node">
                         <div className="timeline-day-badge">
-                          <span>Ngày {item.dayNumber}</span>
+                          <span>{tx('Ngày', 'Day')} {item.dayNumber}</span>
                         </div>
                         <div className="timeline-card">
                           <h4 className="timeline-title">{item.title}</h4>
@@ -194,8 +204,8 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                           )}
 
                           <div className="timeline-meta-footer">
-                            <span>🍽️ Bữa ăn: <strong>{item.meals || 'Theo chương trình'}</strong></span>
-                            <span>🏨 Khách sạn: <strong>{item.hotel || 'Khách sạn cao cấp'}</strong></span>
+                            <span>🍽️ {tx('Bữa ăn:', 'Meals:')} <strong>{item.meals || tx('Theo chương trình', 'Per itinerary')}</strong></span>
+                            <span>🏨 {tx('Khách sạn:', 'Hotel:')} <strong>{item.hotel || tx('Khách sạn cao cấp', 'Deluxe Hotel')}</strong></span>
                           </div>
                         </div>
                       </div>
@@ -211,7 +221,7 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                     <div className="service-column service-inclusions">
                       <div className="service-col-header text-emerald">
                         <CheckCircle2 size={18} />
-                        <h4>Dịch vụ bao gồm (Inclusions)</h4>
+                        <h4>{tx('Dịch vụ bao gồm (Inclusions)', 'Inclusions')}</h4>
                       </div>
                       <p className="service-desc">{tour.inclusions}</p>
                     </div>
@@ -219,7 +229,7 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                     <div className="service-column service-exclusions">
                       <div className="service-col-header text-rose">
                         <XCircle size={18} />
-                        <h4>Dịch vụ chưa bao gồm (Exclusions)</h4>
+                        <h4>{tx('Dịch vụ chưa bao gồm (Exclusions)', 'Exclusions')}</h4>
                       </div>
                       <p className="service-desc">{tour.exclusions}</p>
                     </div>
@@ -229,25 +239,25 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                   <div className="cancellation-policy-box">
                     <div className="policy-header">
                       <AlertCircle size={18} className="text-amber" />
-                      <h4>Chính sách hoàn tiền & Hủy vé</h4>
+                      <h4>{tx('Chính sách hoàn tiền & Hủy vé', 'Cancellation & Refund Policy')}</h4>
                     </div>
                     <p>{tour.cancellationPolicy}</p>
                     <div className="policy-table">
                       <div className="policy-row">
-                        <span>Trước ngày khởi hành &gt;= 15 ngày</span>
-                        <strong className="text-emerald">Hoàn lại 100%</strong>
+                        <span>{tx('Trước ngày khởi hành >= 15 ngày', '>= 15 days before departure')}</span>
+                        <strong className="text-emerald">{tx('Hoàn lại 100%', '100% Refund')}</strong>
                       </div>
                       <div className="policy-row">
-                        <span>Trước ngày khởi hành 7 - 14 ngày</span>
-                        <strong className="text-emerald">Hoàn lại 70%</strong>
+                        <span>{tx('Trước ngày khởi hành 7 - 14 ngày', '7 - 14 days before departure')}</span>
+                        <strong className="text-emerald">{tx('Hoàn lại 70%', '70% Refund')}</strong>
                       </div>
                       <div className="policy-row">
-                        <span>Trước ngày khởi hành 3 - 6 ngày</span>
-                        <strong className="text-amber">Hoàn lại 50%</strong>
+                        <span>{tx('Trước ngày khởi hành 3 - 6 ngày', '3 - 6 days before departure')}</span>
+                        <strong className="text-amber">{tx('Hoàn lại 50%', '50% Refund')}</strong>
                       </div>
                       <div className="policy-row">
-                        <span>Dưới 3 ngày trước khởi hành</span>
-                        <strong className="text-rose">Không hoàn tiền</strong>
+                        <span>{tx('Dưới 3 ngày trước khởi hành', 'Under 3 days before departure')}</span>
+                        <strong className="text-rose">{tx('Không hoàn tiền', 'Non-refundable')}</strong>
                       </div>
                     </div>
                   </div>
@@ -260,26 +270,29 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                   <div className="map-simulation-card">
                     <div className="map-badge-header">
                       <MapPin size={16} />
-                      <span>Lộ trình các điểm dừng chân nổi bật</span>
+                      <span>{tx('Lộ trình các điểm dừng chân nổi bật', 'Highlighted Route Stops')}</span>
                     </div>
                     <div className="map-graphic-box">
                       <div className="map-road-track">
                         <div className="map-stop-point" style={{ left: '10%' }}>
                           <div className="pin-point start-pin">1</div>
-                          <span className="point-name">{tour.departureCity} (Đón khách)</span>
+                          <span className="point-name">{translateCity(tour.departureCity)} ({tx('Đón khách', 'Pickup')})</span>
                         </div>
                         <div className="map-stop-point" style={{ left: '45%' }}>
                           <div className="pin-point way-pin">2</div>
-                          <span className="point-name">Danh thắng trọng điểm</span>
+                          <span className="point-name">{tx('Danh thắng trọng điểm', 'Key Landmarks')}</span>
                         </div>
                         <div className="map-stop-point" style={{ left: '85%' }}>
                           <div className="pin-point end-pin">3</div>
-                          <span className="point-name">{tour.destinationCity}</span>
+                          <span className="point-name">{translateCity(tour.destinationCity)}</span>
                         </div>
                       </div>
                     </div>
                     <p className="map-hint">
-                      Bản đồ tích hợp hiển thị đầy đủ các điểm tham quan, trạm dừng chân và khách sạn lưu trú trong tour.
+                      {tx(
+                        'Bản đồ tích hợp hiển thị đầy đủ các điểm tham quan, trạm dừng chân và khách sạn lưu trú trong tour.',
+                        'Interactive route view highlighting attractions, rest stops, and partner hotels along the journey.'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -295,8 +308,8 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                       <small>/ 5.0</small>
                     </div>
                     <div className="summary-text">
-                      <strong>100% Đánh giá từ khách hàng đã tham gia chuyến đi</strong>
-                      <p>Mọi nhận xét đều được xác thực thông qua mã vé điện tử QR hoàn thành tour.</p>
+                      <strong>{tx('100% Đánh giá từ khách hàng đã tham gia chuyến đi', '100% Reviews from Verified Travelers')}</strong>
+                      <p>{tx('Mọi nhận xét đều được xác thực thông qua mã vé điện tử QR hoàn thành tour.', 'Every review is verified via completed QR E-Ticket bookings.')}</p>
                     </div>
                   </div>
 
@@ -309,7 +322,7 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                             <div className="rev-meta-info">
                               <div className="rev-name-row">
                                 <span className="rev-name">{rev.authorName || rev.author_name}</span>
-                                <span className="rev-verified-badge" title="Đã hoàn thành chuyến đi thực tế trên hệ thống">
+                                <span className="rev-verified-badge" title={tx('Đã hoàn thành chuyến đi thực tế trên hệ thống', 'Verified completed trip')}>
                                   <CheckCircle2 size={13} className="text-emerald" />
                                   <span>{t('verifiedTrip')}</span>
                                 </span>
@@ -318,7 +331,7 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                                 {[...Array(Number(rev.rating) || 5)].map((_, i) => (
                                   <Star key={i} size={13} className="star-filled" />
                                 ))}
-                                <span className="rev-date">{rev.date || (rev.created_at ? new Date(rev.created_at).toLocaleDateString('vi-VN') : '')}</span>
+                                <span className="rev-date">{rev.date || (rev.created_at ? new Date(rev.created_at).toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN') : '')}</span>
                               </div>
                             </div>
                           </div>
@@ -353,7 +366,7 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                         </div>
                       ))
                     ) : (
-                      <p className="text-muted">Chưa có đánh giá nào cho tour này.</p>
+                      <p className="text-muted">{tx('Chưa có đánh giá nào cho tour này.', 'No reviews yet for this tour.')}</p>
                     )}
                   </div>
                 </div>
@@ -375,7 +388,7 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                 <div className="widget-section">
                   <label className="widget-label">
                     <Calendar size={16} className="text-primary-600" />
-                    <span>Chọn Ngày Khởi Hành:</span>
+                    <span>{tx('Chọn Ngày Khởi Hành:', 'Select Departure Date:')}</span>
                   </label>
                   <div className="schedules-radio-list">
                     {tour.schedules.map((sch) => {
@@ -389,13 +402,13 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                         >
                           <div className="sch-dates">
                             <strong>{sch.departureDate}</strong>
-                            <small>Đến {sch.returnDate}</small>
+                            <small>{tx('Đến', 'Until')} {sch.returnDate}</small>
                           </div>
                           <div className="sch-slots-badge">
                             {isSoldOut ? (
                               <span className="text-rose font-bold">{t('soldOut')}</span>
                             ) : (
-                              <span className="text-emerald">Còn {slots} chỗ</span>
+                              <span className="text-emerald">{tx(`Còn ${slots} chỗ`, `${slots} slots left`)}</span>
                             )}
                           </div>
                         </div>
@@ -408,14 +421,14 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                 <div className="widget-section">
                   <label className="widget-label">
                     <Users size={16} className="text-primary-600" />
-                    <span>Số lượng hành khách:</span>
+                    <span>{tx('Số lượng hành khách:', 'Passengers:')}</span>
                   </label>
                   
                   {/* Adult */}
                   <div className="counter-row">
                     <div>
-                      <div className="counter-title">Người lớn</div>
-                      <div className="counter-desc">&gt;= 12 tuổi</div>
+                      <div className="counter-title">{tx('Người lớn', 'Adults')}</div>
+                      <div className="counter-desc">&gt;= {tx('12 tuổi', '12 yrs+')}</div>
                     </div>
                     <div className="counter-controls">
                       <button
@@ -437,8 +450,8 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                   {/* Child */}
                   <div className="counter-row">
                     <div>
-                      <div className="counter-title">Trẻ em</div>
-                      <div className="counter-desc">2 - 11 tuổi (75% giá)</div>
+                      <div className="counter-title">{tx('Trẻ em', 'Children')}</div>
+                      <div className="counter-desc">{tx('2 - 11 tuổi (75% giá)', '2 - 11 yrs (75% fare)')}</div>
                     </div>
                     <div className="counter-controls">
                       <button
@@ -460,8 +473,8 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                   {/* Infant */}
                   <div className="counter-row">
                     <div>
-                      <div className="counter-title">Em bé</div>
-                      <div className="counter-desc">&lt; 2 tuổi (Bảo hiểm)</div>
+                      <div className="counter-title">{tx('Em bé', 'Infants')}</div>
+                      <div className="counter-desc">&lt; {tx('2 tuổi (Bảo hiểm)', '2 yrs (Insurance)')}</div>
                     </div>
                     <div className="counter-controls">
                       <button
@@ -484,24 +497,24 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                 {/* Instant Pricing Breakdown */}
                 <div className="widget-price-breakdown">
                   <div className="breakdown-row">
-                    <span>Người lớn ({adults} x {formatPrice(selectedSchedule?.adultPrice || 0)}):</span>
+                    <span>{tx('Người lớn', 'Adults')} ({adults} x {formatPrice(selectedSchedule?.adultPrice || 0)}):</span>
                     <span>{formatPrice(adults * (selectedSchedule?.adultPrice || 0))}</span>
                   </div>
                   {children > 0 && (
                     <div className="breakdown-row">
-                      <span>Trẻ em ({children} x {formatPrice(selectedSchedule?.childPrice || 0)}):</span>
+                      <span>{tx('Trẻ em', 'Children')} ({children} x {formatPrice(selectedSchedule?.childPrice || 0)}):</span>
                       <span>{formatPrice(children * (selectedSchedule?.childPrice || 0))}</span>
                     </div>
                   )}
                   {infants > 0 && (
                     <div className="breakdown-row">
-                      <span>Em bé ({infants} x {formatPrice(selectedSchedule?.infantPrice || 0)}):</span>
+                      <span>{tx('Em bé', 'Infants')} ({infants} x {formatPrice(selectedSchedule?.infantPrice || 0)}):</span>
                       <span>{formatPrice(infants * (selectedSchedule?.infantPrice || 0))}</span>
                     </div>
                   )}
                   <div className="breakdown-divider"></div>
                   <div className="breakdown-total">
-                    <span>Tổng tiền tạm tính:</span>
+                    <span>{tx('Tổng tiền tạm tính:', 'Estimated Total:')}</span>
                     <strong className="total-val">{formatPrice(totalPrice)}</strong>
                   </div>
                 </div>
@@ -515,12 +528,12 @@ export function TourDetailModal({ tour, onClose, onStartBooking }) {
                   onClick={handleProceedBooking}
                   disabled={availableSlots < adults + children}
                 >
-                  <span>Tiến Hành Đặt Tour</span>
+                  <span>{tx('Tiến Hành Đặt Tour', 'Proceed to Booking')}</span>
                   <ArrowRight size={18} />
                 </button>
                 <div className="widget-guarantee">
                   <ShieldCheck size={14} className="text-emerald" />
-                  <span>Giữ chỗ tức thì 15 phút - Xác nhận qua Email & QR</span>
+                  <span>{tx('Giữ chỗ tức thì 15 phút - Xác nhận qua Email & QR', '15-min instant hold • Email & QR E-Ticket confirmation')}</span>
                 </div>
               </div>
             </div>

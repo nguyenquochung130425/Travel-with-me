@@ -12,7 +12,7 @@ export function CommunitySection({
   onSelectTour,
   completedBookings = []
 }) {
-  const { formatPrice } = useLocale();
+  const { formatPrice, tx, translateCity } = useLocale();
   const [posts, setPosts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedTag, setSelectedTag] = useState('ALL');
@@ -80,7 +80,7 @@ export function CommunitySection({
   const handleLike = async (postId, e) => {
     if (e) e.stopPropagation();
     if (!authUser) {
-      if (showToast) showToast('Vui lòng đăng nhập để thích bài viết!');
+      if (showToast) showToast(tx('Vui lòng đăng nhập để thích bài viết!', 'Please sign in to like stories!'));
       if (openAuth) openAuth();
       return;
     }
@@ -116,7 +116,7 @@ export function CommunitySection({
           setReadingPost((prev) => (prev ? { ...prev, likesCount: json.likesCount } : prev));
         }
         if (showToast) {
-          showToast(json.liked ? 'Đã thả tim bài viết!' : 'Đã bỏ thích bài viết.');
+          showToast(json.liked ? tx('Đã thả tim bài viết!', 'Liked story!') : tx('Đã bỏ thích bài viết.', 'Unliked story.'));
         }
       } else {
         throw new Error(json.message);
@@ -136,7 +136,7 @@ export function CommunitySection({
             : p
         )
       );
-      if (showToast) showToast('Không thể cập nhật lượt thích. Vui lòng thử lại!');
+      if (showToast) showToast(tx('Không thể cập nhật lượt thích. Vui lòng thử lại!', 'Unable to update like status. Please try again!'));
     }
   };
 
@@ -145,10 +145,10 @@ export function CommunitySection({
     const shareUrl = `${window.location.origin}/#community-${post.slug}`;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shareUrl).then(() => {
-        showToast('Đã sao chép liên kết bài viết vào khay nhớ tạm!');
+        showToast(tx('Đã sao chép liên kết bài viết vào khay nhớ tạm!', 'Story link copied to clipboard!'));
       });
     } else {
-      showToast('Đã tạo liên kết chia sẻ thành công!');
+      showToast(tx('Đã tạo liên kết chia sẻ thành công!', 'Share link created!'));
     }
   };
 
@@ -199,22 +199,24 @@ export function CommunitySection({
           <div className="community-subtitle-row">
             <span className="editorial-pill">
               <Sparkles size={13} className="text-amber-500" />
-              Góc Nhìn Thực Tế · Ký Ức Lữ Khách
+              {tx('Góc Nhìn Thực Tế · Ký Ức Lữ Khách', 'Authentic Stories · Traveler Memories')}
             </span>
             <div className="community-live-indicator">
               <span className="live-dot pulse-emerald" />
-              <span>Cập nhật liên tục từ các chuyến đi vừa hoàn thành</span>
+              <span>{tx('Cập nhật liên tục từ các chuyến đi vừa hoàn thành', 'Live updates from recently completed trips')}</span>
             </div>
           </div>
 
           <div className="community-title-action-row">
             <div>
               <h2 className="community-editorial-title">
-                Nhật Ký Hành Trình & Cộng Đồng Lữ Hành
+                {tx('Nhật Ký Hành Trình & Cộng Đồng Lữ Hành', 'Travel Stories & Explorer Community')}
               </h2>
               <p className="community-editorial-desc">
-                Những thước phim chân thực, trải nghiệm người thật - việc thật cùng mẹo khám phá thực chiến
-                được chia sẻ trực tiếp bởi du khách sau khi hoàn thành tour.
+                {tx(
+                  'Những thước phim chân thực, trải nghiệm người thật - việc thật cùng mẹo khám phá thực chiến được chia sẻ trực tiếp bởi du khách sau khi hoàn thành tour.',
+                  'Authentic experiences, real photos, and practical travel tips shared directly by verified travelers after their journeys.'
+                )}
               </p>
             </div>
 
@@ -223,7 +225,7 @@ export function CommunitySection({
               className="btn-create-story-luxe"
               onClick={() => {
                 if (!authUser) {
-                  showToast('Vui lòng đăng nhập để viết nhật ký hành trình của bạn!');
+                  showToast(tx('Vui lòng đăng nhập để viết nhật ký hành trình của bạn!', 'Please sign in to publish your travel story!'));
                   if (openAuth) openAuth();
                   return;
                 }
@@ -231,7 +233,7 @@ export function CommunitySection({
               }}
             >
               <Plus size={18} />
-              <span>Chia Sẻ Nhật Ký Mới</span>
+              <span>{tx('Chia Sẻ Nhật Ký Mới', 'Share Travel Story')}</span>
             </button>
           </div>
 
@@ -244,7 +246,7 @@ export function CommunitySection({
                   className={`community-tag-pill-btn ${selectedTag === t ? 'active' : ''}`}
                   onClick={() => setSelectedTag(t)}
                 >
-                  {t === 'ALL' ? 'Tất cả nhật ký' : `# ${t}`}
+                  {t === 'ALL' ? tx('Tất cả nhật ký', 'All Stories') : `# ${t === 'Du Thuyền' ? tx('Du Thuyền', 'Cruises') : translateCity(t)}`}
                 </button>
               ))}
             </div>
@@ -253,7 +255,7 @@ export function CommunitySection({
               <Compass size={15} className="search-compass-icon" />
               <input
                 type="text"
-                placeholder="Tìm ký sự, địa danh, mẹo du lịch..."
+                placeholder={tx('Tìm ký sự, địa danh, mẹo du lịch...', 'Search stories, places, travel tips...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="community-search-field"
@@ -271,13 +273,13 @@ export function CommunitySection({
         {isLoading ? (
           <div className="community-loading-state">
             <div className="spinner-border" />
-            <p>Đang tải nhật ký hành trình từ cộng đồng lữ hành...</p>
+            <p>{tx('Đang tải nhật ký hành trình từ cộng đồng lữ hành...', 'Loading travel stories from community...')}</p>
           </div>
         ) : filteredPosts.length === 0 ? (
           <div className="community-empty-box">
             <Compass size={44} className="text-primary-400" />
-            <h4>Chưa có bài viết nào phù hợp với bộ lọc</h4>
-            <p>Hãy là người đầu tiên chia sẻ cảm nhận về chuyến đi tuyệt vời của bạn!</p>
+            <h4>{tx('Chưa có bài viết nào phù hợp với bộ lọc', 'No matching travel stories found')}</h4>
+            <p>{tx('Hãy là người đầu tiên chia sẻ cảm nhận về chuyến đi tuyệt vời của bạn!', 'Be the first to share highlights from your latest trip!')}</p>
           </div>
         ) : (
           <div className="community-bento-layout">
@@ -297,11 +299,11 @@ export function CommunitySection({
                   <div className="featured-top-badges">
                     <span className="badge-spotlight-gold">
                       <Sparkles size={13} />
-                      Tiêu Điểm Lữ Hành
+                      {tx('Tiêu Điểm Lữ Hành', 'Featured Story')}
                     </span>
                     <span className="badge-verified-seal">
                       <CheckCircle2 size={13} />
-                      {featuredPost.tripBadge || 'Chuyến đi thực tế'}
+                      {featuredPost.tripBadge || tx('Chuyến đi thực tế', 'Verified Trip')}
                     </span>
                   </div>
                   <div className="featured-media-overlay" />
@@ -328,7 +330,7 @@ export function CommunitySection({
                     <div className="featured-tip-quote-box">
                       <Lightbulb size={16} className="text-amber-500 flex-shrink-0" />
                       <div className="tip-quote-content">
-                        <span className="tip-quote-lbl">Bí kíp thực tế từ tác giả:</span>
+                        <span className="tip-quote-lbl">{tx('Bí kíp thực tế từ tác giả:', 'Author’s Insider Tip:')}</span>
                         <p>{featuredPost.travelTips.split('\n')[0].replace(/^[•-]\s*/, '')}</p>
                       </div>
                     </div>
@@ -347,7 +349,7 @@ export function CommunitySection({
                       <div className="tour-link-left">
                         <Compass size={16} className="text-cyan-600" />
                         <div>
-                          <span className="tour-link-hint">Tour liên quan đến ký sự:</span>
+                          <span className="tour-link-hint">{tx('Tour liên quan đến ký sự:', 'Featured Tour Package:')}</span>
                           <strong className="tour-link-title">{featuredPost.tourInfo.title}</strong>
                         </div>
                       </div>
@@ -366,7 +368,7 @@ export function CommunitySection({
                         onClick={(e) => handleLike(featuredPost.id, e)}
                       >
                         <Heart size={18} className={likedPosts.has(featuredPost.id) ? 'fill-rose-500 text-rose-500' : ''} />
-                        <span>{featuredPost.likesCount} Thích</span>
+                        <span>{featuredPost.likesCount} {tx('Thích', 'Likes')}</span>
                       </button>
 
                       <button
@@ -377,20 +379,20 @@ export function CommunitySection({
                         }}
                       >
                         <MessageCircle size={18} />
-                        <span>{featuredPost.commentsCount} Bình luận</span>
+                        <span>{featuredPost.commentsCount} {tx('Bình luận', 'Comments')}</span>
                       </button>
 
                       <button
                         className="btn-story-action"
                         onClick={(e) => handleShare(featuredPost, e)}
-                        title="Chia sẻ bài viết"
+                        title={tx('Chia sẻ bài viết', 'Share Story')}
                       >
                         <Share2 size={18} />
                       </button>
                     </div>
 
                     <button className="btn-read-full-story">
-                      <span>Đọc trọn vẹn ký sự</span>
+                      <span>{tx('Đọc trọn vẹn ký sự', 'Read Full Story')}</span>
                       <ChevronRight size={16} />
                     </button>
                   </div>
@@ -402,17 +404,17 @@ export function CommunitySection({
             <div className="community-stats-strip">
               <div className="stat-pill-item">
                 <span className="stat-num">4,800+</span>
-                <span className="stat-desc">Khoảnh khắc thực tế được chia sẻ</span>
+                <span className="stat-desc">{tx('Khoảnh khắc thực tế được chia sẻ', 'Authentic travel moments shared')}</span>
               </div>
               <div className="stat-strip-divider" />
               <div className="stat-pill-item">
                 <span className="stat-num">100%</span>
-                <span className="stat-desc">Xác thực qua đơn hàng hoàn tất</span>
+                <span className="stat-desc">{tx('Xác thực qua đơn hàng hoàn tất', 'Verified via completed bookings')}</span>
               </div>
               <div className="stat-strip-divider" />
               <div className="stat-pill-item">
                 <span className="stat-num">4.9 / 5★</span>
-                <span className="stat-desc">Độ tin cậy & truyền cảm hứng</span>
+                <span className="stat-desc">{tx('Độ tin cậy & truyền cảm hứng', 'Trust & Inspiration Score')}</span>
               </div>
             </div>
 
@@ -434,7 +436,7 @@ export function CommunitySection({
                     />
                     <div className="story-badge-verified">
                       <CheckCircle2 size={12} />
-                      <span>{post.tripBadge || 'Chuyến đi thực tế'}</span>
+                      <span>{post.tripBadge || tx('Chuyến đi thực tế', 'Verified Trip')}</span>
                     </div>
                   </div>
 
@@ -501,7 +503,7 @@ export function CommunitySection({
                         <button
                           className={`btn-story-action ${likedPosts.has(post.id) ? 'liked' : ''}`}
                           onClick={(e) => handleLike(post.id, e)}
-                          title="Thích bài viết"
+                          title={tx('Thích bài viết', 'Like story')}
                         >
                           <Heart
                             size={16}
@@ -516,7 +518,7 @@ export function CommunitySection({
                             e.stopPropagation();
                             openReading(post.id);
                           }}
-                          title="Bình luận"
+                          title={tx('Bình luận', 'Comments')}
                         >
                           <MessageCircle size={16} />
                           <span>{post.commentsCount}</span>
@@ -525,14 +527,14 @@ export function CommunitySection({
                         <button
                           className="btn-story-action"
                           onClick={(e) => handleShare(post, e)}
-                          title="Chia sẻ liên kết"
+                          title={tx('Chia sẻ liên kết', 'Share Link')}
                         >
                           <Share2 size={16} />
                         </button>
                       </div>
 
                       <span className="story-read-link">
-                        Đọc tiếp <ChevronRight size={14} />
+                        {tx('Đọc tiếp', 'Read More')} <ChevronRight size={14} />
                       </span>
                     </div>
                   </div>
@@ -564,7 +566,7 @@ export function CommunitySection({
             onSuccess={() => {
               setShowCreateModal(false);
               reloadPosts();
-              if (showToast) showToast('Bài viết nhật ký hành trình của bạn đã được xuất bản công khai!');
+              if (showToast) showToast(tx('Bài viết nhật ký hành trình của bạn đã được xuất bản công khai!', 'Your travel story has been published publicly!'));
             }}
             authUser={authUser}
             completedBookings={completedBookings}
@@ -589,7 +591,7 @@ function StoryDetailModal({
   authUser,
   openAuth
 }) {
-  const { formatPrice } = useLocale();
+  const { formatPrice, tx } = useLocale();
   const [comments, setComments] = useState(post.comments || []);
   const [commentText, setCommentText] = useState('');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
@@ -599,7 +601,7 @@ function StoryDetailModal({
     if (!commentText.trim()) return;
 
     if (!authUser) {
-      showToast('Vui lòng đăng nhập để gửi bình luận!');
+      showToast(tx('Vui lòng đăng nhập để gửi bình luận!', 'Please sign in to post a comment!'));
       if (openAuth) openAuth();
       return;
     }
@@ -626,12 +628,12 @@ function StoryDetailModal({
       if (res.ok && json.success && json.data) {
         setComments((prev) => [json.data, ...prev]);
         setCommentText('');
-        if (showToast) showToast('Đã gửi bình luận thành công!');
+        if (showToast) showToast(tx('Đã gửi bình luận thành công!', 'Comment posted!'));
       } else {
-        if (showToast) showToast(json.message || 'Không thể gửi bình luận');
+        if (showToast) showToast(json.message || tx('Không thể gửi bình luận', 'Unable to post comment'));
       }
     } catch {
-      if (showToast) showToast('Lỗi gửi bình luận');
+      if (showToast) showToast(tx('Lỗi gửi bình luận', 'Error posting comment'));
     } finally {
       setIsSubmittingComment(false);
     }
@@ -643,7 +645,7 @@ function StoryDetailModal({
         className="modal-dialog story-detail-dialog animate-scale-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <button className="btn-close-modal" onClick={onClose} aria-label="Đóng">
+        <button className="btn-close-modal" onClick={onClose} aria-label={tx('Đóng', 'Close')}>
           <X size={20} />
         </button>
 
@@ -653,7 +655,7 @@ function StoryDetailModal({
           <div className="story-detail-hero-overlay">
             <span className="story-hero-badge">
               <CheckCircle2 size={14} />
-              {post.tripBadge || 'Chuyến đi thực tế đã xác thực'}
+              {post.tripBadge || tx('Chuyến đi thực tế đã xác thực', 'Verified Trip Experience')}
             </span>
             <h2 className="story-detail-title">{post.title}</h2>
           </div>
@@ -671,7 +673,7 @@ function StoryDetailModal({
               />
               <div>
                 <h4 className="detail-author-name">{post.authorName}</h4>
-                <span className="detail-post-date">Ngày đăng: {post.date}</span>
+                <span className="detail-post-date">{tx('Ngày đăng:', 'Published:')} {post.date}</span>
               </div>
             </div>
 
@@ -681,11 +683,11 @@ function StoryDetailModal({
                 onClick={() => onLike(post.id || `post-${post.postId}`)}
               >
                 <Heart size={16} className={isLiked ? 'fill-current text-rose-500' : ''} />
-                <span>Thích ({post.likesCount})</span>
+                <span>{tx('Thích', 'Like')} ({post.likesCount})</span>
               </button>
               <button className="btn btn-outline btn-detail-action" onClick={() => onShare(post)}>
                 <Share2 size={16} />
-                <span>Chia sẻ</span>
+                <span>{tx('Chia sẻ', 'Share')}</span>
               </button>
             </div>
           </div>
@@ -702,7 +704,7 @@ function StoryDetailModal({
             <div className="story-detail-tips-box">
               <div className="tips-box-header">
                 <Lightbulb size={20} className="text-amber-500" />
-                <h4>Mẹo Du Lịch Hữu Ích Từ Tác Giả</h4>
+                <h4>{tx('Mẹo Du Lịch Hữu Ích Từ Tác Giả', 'Helpful Travel Tips from Author')}</h4>
               </div>
               <ul className="tips-list">
                 {post.travelTips.split('\n').map((tip, idx) => (
@@ -716,9 +718,9 @@ function StoryDetailModal({
           {post.tourInfo && (
             <div className="story-conversion-tour-card">
               <div className="conversion-tour-left">
-                <span className="card-sub-label">TOUR LIÊN QUAN TRONG BÀI VIẾT</span>
+                <span className="card-sub-label">{tx('TOUR LIÊN QUAN TRONG BÀI VIẾT', 'RELATED TOUR PACKAGE')}</span>
                 <h3>{post.tourInfo.title}</h3>
-                <p>Khởi hành từ: {post.tourInfo.departureLocation} · Thời lượng: {post.tourInfo.duration}</p>
+                <p>{tx('Khởi hành từ:', 'Departure:')} {post.tourInfo.departureLocation} · {tx('Thời lượng:', 'Duration:')} {post.tourInfo.duration}</p>
               </div>
               <div className="conversion-tour-right">
                 <div className="conversion-price">{formatPrice(post.tourInfo.price)}</div>
@@ -729,7 +731,7 @@ function StoryDetailModal({
                     if (onSelectTour) onSelectTour({ id: post.tourId, title: post.tourInfo.title });
                   }}
                 >
-                  Đặt Chuyến Đi Tương Tự
+                  {tx('Đặt Chuyến Đi Tương Tự', 'Book Similar Tour')}
                 </button>
               </div>
             </div>
@@ -738,7 +740,7 @@ function StoryDetailModal({
           {/* Comments Section */}
           <div className="story-comments-section">
             <h3 className="comments-heading">
-              Bình luận & Thảo luận ({comments.length})
+              {tx('Bình luận & Thảo luận', 'Comments & Discussion')} ({comments.length})
             </h3>
 
             {/* Comment Form */}
@@ -746,21 +748,21 @@ function StoryDetailModal({
               <textarea
                 className="form-control"
                 rows={2}
-                placeholder="Chia sẻ cảm nghĩ hoặc đặt câu hỏi về chuyến đi này..."
+                placeholder={tx('Chia sẻ cảm nghĩ hoặc đặt câu hỏi về chuyến đi này...', 'Share your thoughts or ask a question about this trip...')}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
                 required
               />
               <button type="submit" className="btn btn-primary" disabled={isSubmittingComment}>
                 <Send size={15} />
-                <span>{isSubmittingComment ? 'Đang gửi...' : 'Gửi Bình Luận'}</span>
+                <span>{isSubmittingComment ? tx('Đang gửi...', 'Sending...') : tx('Gửi Bình Luận', 'Post Comment')}</span>
               </button>
             </form>
 
             {/* Comments List */}
             <div className="comments-list">
               {comments.length === 0 ? (
-                <p className="no-comments-hint">Chưa có bình luận nào. Hãy để lại lời nhắn đầu tiên!</p>
+                <p className="no-comments-hint">{tx('Chưa có bình luận nào. Hãy để lại lời nhắn đầu tiên!', 'No comments yet. Be the first to comment!')}</p>
               ) : (
                 comments.map((comm) => (
                   <div key={comm.id} className="comment-item-bubble">
@@ -791,6 +793,7 @@ function StoryDetailModal({
 // Subcomponent: CreateStoryModal
 // ─────────────────────────────────────────────────────────────────────────────
 function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = [] }) {
+  const { tx } = useLocale();
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [content, setContent] = useState('');
@@ -808,7 +811,7 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
     e.preventDefault();
     setFormError('');
     if (!title.trim() || !content.trim()) {
-      setFormError('Vui lòng điền tiêu đề và nội dung bài viết!');
+      setFormError(tx('Vui lòng điền tiêu đề và nội dung bài viết!', 'Please enter both story title and content!'));
       return;
     }
 
@@ -832,7 +835,7 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
           locationTags: locationTags.trim(),
           tourId: selectedTourId,
           tripBadge: tripBadge.trim(),
-          authorName: authUser?.fullName || 'Du khách thân thiết',
+          authorName: authUser?.fullName || tx('Du khách thân thiết', 'Verified Explorer'),
           authorAvatar:
             authUser?.avatar ||
             'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
@@ -844,10 +847,10 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
       if (res.ok && json.success) {
         onSuccess();
       } else {
-        setFormError(json.message || 'Lỗi đăng bài viết');
+        setFormError(json.message || tx('Lỗi đăng bài viết', 'Failed to publish story'));
       }
     } catch {
-      setFormError('Lỗi kết nối khi đăng bài');
+      setFormError(tx('Lỗi kết nối khi đăng bài', 'Connection error while publishing story'));
     } finally {
       setIsSubmitting(false);
     }
@@ -861,10 +864,10 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
       >
         <div className="create-story-header">
           <div>
-            <h3>Chia Sẻ Nhật Ký Hành Trình Của Bạn</h3>
-            <p>Lan tỏa những khoảnh khắc đẹp, mẹo du lịch và kinh nghiệm thực tế tới cộng đồng</p>
+            <h3>{tx('Chia Sẻ Nhật Ký Hành Trình Của Bạn', 'Share Your Travel Story')}</h3>
+            <p>{tx('Lan tỏa những khoảnh khắc đẹp, mẹo du lịch và kinh nghiệm thực tế tới cộng đồng', 'Inspire fellow travelers with your highlights, tips, and authentic journey notes')}</p>
           </div>
-          <button className="btn-close-modal" onClick={onClose} aria-label="Đóng">
+          <button className="btn-close-modal" onClick={onClose} aria-label={tx('Đóng', 'Close')}>
             <X size={20} />
           </button>
         </div>
@@ -873,7 +876,7 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
           {/* Completed Trip Picker */}
           {completedBookings.length > 0 && (
             <div className="form-field">
-              <label>Gắn bài viết với chuyến đi bạn đã hoàn thành:</label>
+              <label>{tx('Gắn bài viết với chuyến đi bạn đã hoàn thành:', 'Link to your completed booking:')}</label>
               <select
                 className="form-control"
                 value={selectedTourId}
@@ -887,7 +890,7 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
               >
                 {completedBookings.map((b) => (
                   <option key={b.id || b.bookingId} value={b.tourId}>
-                    {b.tourTitle} (Hoàn thành ngày {b.returnDate})
+                    {b.tourTitle} ({tx('Hoàn thành ngày', 'Completed')} {b.returnDate})
                   </option>
                 ))}
               </select>
@@ -895,11 +898,11 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
           )}
 
           <div className="form-field">
-            <label>Tiêu đề bài viết:</label>
+            <label>{tx('Tiêu đề bài viết:', 'Story Title:')}</label>
             <input
               type="text"
               className="form-control"
-              placeholder="VD: Kinh Nghiệm Du Thuyền Hạ Long 5 Sao Trọn Vẹn 2N1Đ..."
+              placeholder={tx('VD: Kinh Nghiệm Du Thuyền Hạ Long 5 Sao Trọn Vẹn 2N1Đ...', 'e.g., 5-Star Ha Long Bay Cruise 2D1N Complete Guide...')}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
@@ -907,22 +910,22 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
           </div>
 
           <div className="form-field">
-            <label>Tóm tắt ngắn (1-2 câu):</label>
+            <label>{tx('Tóm tắt ngắn (1-2 câu):', 'Short Summary (1-2 sentences):')}</label>
             <input
               type="text"
               className="form-control"
-              placeholder="VD: Chuyến đi hoàn hảo cho gia đình với buffet hải sản tôm hùm và chèo thuyền hang Luồn..."
+              placeholder={tx('VD: Chuyến đi hoàn hảo cho gia đình với buffet hải sản tôm hùm và chèo thuyền hang Luồn...', 'e.g., Unforgettable family getaway with seafood buffet and kayaking...')}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
             />
           </div>
 
           <div className="form-field">
-            <label>Nội dung chia sẻ chi tiết:</label>
+            <label>{tx('Nội dung chia sẻ chi tiết:', 'Full Story Content:')}</label>
             <textarea
               className="form-control"
               rows={6}
-              placeholder="Chia sẻ trải nghiệm từng ngày, cảm xúc, khách sạn, hướng dẫn viên, đồ ăn..."
+              placeholder={tx('Chia sẻ trải nghiệm từng ngày, cảm xúc, khách sạn, hướng dẫn viên, đồ ăn...', 'Describe your day-by-day experience, hotel, guide, and food...')}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               required
@@ -930,11 +933,11 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
           </div>
 
           <div className="form-field">
-            <label>Mẹo du lịch hữu ích (Travel Tips):</label>
+            <label>{tx('Mẹo du lịch hữu ích (Travel Tips):', 'Helpful Travel Tips:')}</label>
             <textarea
               className="form-control"
               rows={3}
-              placeholder="• Nên mang theo áo gió và kem chống nắng&#10;• Chọn phòng tầng cao để ngắm bình minh đẹp nhất..."
+              placeholder={tx('• Nên mang theo áo gió và kem chống nắng\n• Chọn phòng tầng cao để ngắm bình minh đẹp nhất...', '• Bring sunscreen and light jacket\n• Book upper-deck cabins for sunrise views...')}
               value={travelTips}
               onChange={(e) => setTravelTips(e.target.value)}
             />
@@ -942,7 +945,7 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
 
           <div className="form-row-2">
             <div className="form-field">
-              <label>Link ảnh bìa bài viết (URL ảnh thực tế):</label>
+              <label>{tx('Link ảnh bìa bài viết (URL ảnh thực tế):', 'Cover Image URL:')}</label>
               <input
                 type="url"
                 className="form-control"
@@ -952,11 +955,11 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
               />
             </div>
             <div className="form-field">
-              <label>Thẻ tag địa điểm (phân cách bằng dấu phẩy):</label>
+              <label>{tx('Thẻ tag địa điểm (phân cách bằng dấu phẩy):', 'Location Tags (comma-separated):')}</label>
               <input
                 type="text"
                 className="form-control"
-                placeholder="Vịnh Hạ Long, Du Thuyền 5 Sao, Check-in"
+                placeholder={tx('Vịnh Hạ Long, Du Thuyền 5 Sao, Check-in', 'Ha Long Bay, Luxury Cruise, Highlights')}
                 value={locationTags}
                 onChange={(e) => setLocationTags(e.target.value)}
               />
@@ -972,10 +975,10 @@ function CreateStoryModal({ onClose, onSuccess, authUser, completedBookings = []
 
           <div className="create-story-footer">
             <button type="button" className="btn btn-outline" onClick={onClose}>
-              Hủy Bỏ
+              {tx('Hủy Bỏ', 'Cancel')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? 'Đang Xuất Bản...' : 'Xuất Bản Lên Cộng Đồng Ngay'}
+              {isSubmitting ? tx('Đang Xuất Bản...', 'Publishing...') : tx('Xuất Bản Lên Cộng Đồng Ngay', 'Publish Story Now')}
             </button>
           </div>
         </form>

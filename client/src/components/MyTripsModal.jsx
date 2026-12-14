@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Calendar, QrCode, Star, RotateCcw, CreditCard, Lock } from 'lucide-react';
+import { useLocale } from '../context/LocaleContext';
 
 export function MyTripsModal({
   bookings,
@@ -8,6 +9,7 @@ export function MyTripsModal({
   onOpenReview,
   onCancelBooking
 }) {
+  const { tx, formatPrice } = useLocale();
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED'
 
   const filteredBookings = bookings.filter((b) => {
@@ -33,24 +35,24 @@ export function MyTripsModal({
 
   const getStatusBadge = (b) => {
     if (b.paymentStatus === 'AMOUNT_MISMATCH') {
-      return <span className="badge badge-rose">Sai Số Tiền (Chưa cấp vé QR)</span>;
+      return <span className="badge badge-rose">{tx('Sai Số Tiền (Chưa cấp vé QR)', 'Amount Mismatch (QR Locked)')}</span>;
     }
     switch (b.status) {
       case 'CONFIRMED':
       case 'PAID':
-        return <span className="badge badge-emerald">Đã Thanh Toán & Cấp Vé QR</span>;
+        return <span className="badge badge-emerald">{tx('Đã Thanh Toán & Cấp Vé QR', 'Paid & QR Issued')}</span>;
       case 'COMPLETED':
-        return <span className="badge badge-blue">Đã Hoàn Thành</span>;
+        return <span className="badge badge-blue">{tx('Đã Hoàn Thành', 'Completed')}</span>;
       case 'REFUNDED':
-        return <span className="badge badge-amber">Đã Hoàn Tiền</span>;
+        return <span className="badge badge-amber">{tx('Đã Hoàn Tiền', 'Refunded')}</span>;
       case 'CANCELLED':
-        return <span className="badge badge-rose">Đã Hủy Vé</span>;
+        return <span className="badge badge-rose">{tx('Đã Hủy Vé', 'Cancelled')}</span>;
       case 'EXPIRED':
-        return <span className="badge badge-rose">Quá Hạn Thanh Toán</span>;
+        return <span className="badge badge-rose">{tx('Quá Hạn Thanh Toán', 'Payment Expired')}</span>;
       case 'PAYMENT_FAILED':
-        return <span className="badge badge-rose">Thanh Toán Thất Bại</span>;
+        return <span className="badge badge-rose">{tx('Thanh Toán Thất Bại', 'Payment Failed')}</span>;
       case 'PENDING_PAYMENT':
-        return <span className="badge badge-amber">Chờ Thanh Toán VietQR</span>;
+        return <span className="badge badge-amber">{tx('Chờ Thanh Toán VietQR', 'Awaiting VietQR Payment')}</span>;
       default:
         return <span className="badge badge-blue">{b.status}</span>;
     }
@@ -62,8 +64,8 @@ export function MyTripsModal({
         {/* Header */}
         <div className="mytrips-header">
           <div className="mytrips-title-group">
-            <h3>Lịch Sử Chuyến Đi Của Tôi</h3>
-            <p>Quản lý các chuyến đi đã đặt, đối soát thanh toán VietQR, tải vé điện tử hoặc gửi đánh giá</p>
+            <h3>{tx('Lịch Sử Chuyến Đi Của Tôi', 'My Trip History')}</h3>
+            <p>{tx('Quản lý các chuyến đi đã đặt, đối soát thanh toán VietQR, tải vé điện tử hoặc gửi đánh giá', 'Manage booked tours, reconcile VietQR payments, download QR E-Tickets, or post reviews')}</p>
           </div>
           <button className="btn-close-modal" onClick={onClose}>
             <X size={20} />
@@ -76,25 +78,25 @@ export function MyTripsModal({
             className={`tab-btn ${activeTab === 'all' ? 'active' : ''}`}
             onClick={() => setActiveTab('all')}
           >
-            Tất cả ({bookings.length})
+            {tx('Tất cả', 'All')} ({bookings.length})
           </button>
           <button
             className={`tab-btn ${activeTab === 'UPCOMING' ? 'active' : ''}`}
             onClick={() => setActiveTab('UPCOMING')}
           >
-            Sắp khởi hành
+            {tx('Sắp khởi hành', 'Upcoming')}
           </button>
           <button
             className={`tab-btn ${activeTab === 'COMPLETED' ? 'active' : ''}`}
             onClick={() => setActiveTab('COMPLETED')}
           >
-            Đã hoàn thành
+            {tx('Đã hoàn thành', 'Completed')}
           </button>
           <button
             className={`tab-btn ${activeTab === 'CANCELLED' ? 'active' : ''}`}
             onClick={() => setActiveTab('CANCELLED')}
           >
-            Đã hủy / Quá hạn
+            {tx('Đã hủy / Quá hạn', 'Cancelled / Expired')}
           </button>
         </div>
 
@@ -104,12 +106,14 @@ export function MyTripsModal({
             <div className="empty-trips-view" style={{ textAlign: 'center', padding: '48px 20px' }}>
               <div style={{ fontSize: '42px', marginBottom: '14px' }}>✈️</div>
               <h4 style={{ fontSize: '17px', fontWeight: '600', marginBottom: '8px', color: '#1e293b' }}>
-                {activeTab === 'all' ? 'Bạn chưa có chuyến đi nào' : 'Không có chuyến đi nào trong mục này'}
+                {activeTab === 'all'
+                  ? tx('Bạn chưa có chuyến đi nào', 'You have no bookings yet')
+                  : tx('Không có chuyến đi nào trong mục này', 'No trips found in this tab')}
               </h4>
               <p style={{ color: '#64748b', fontSize: '14px', maxWidth: '380px', margin: '0 auto 20px', lineHeight: '1.5' }}>
                 {activeTab === 'all'
-                  ? 'Lịch sử chuyến đi sẽ xuất hiện tại đây sau khi bạn đặt tour thành công trên hệ thống.'
-                  : 'Hãy kiểm tra các tab khác hoặc đặt thêm các hành trình khám phá mới nhé.'}
+                  ? tx('Lịch sử chuyến đi sẽ xuất hiện tại đây sau khi bạn đặt tour thành công trên hệ thống.', 'Your trip history will appear here once you complete a tour booking.')
+                  : tx('Hãy kiểm tra các tab khác hoặc đặt thêm các hành trình khám phá mới nhé.', 'Check other tabs or book your next signature journey.')}
               </p>
               {activeTab === 'all' && (
                 <button
@@ -121,7 +125,7 @@ export function MyTripsModal({
                   }}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', margin: '0 auto' }}
                 >
-                  <span>Khám Phá Tour Ngay</span>
+                  <span>{tx('Khám Phá Tour Ngay', 'Explore Tours Now')}</span>
                 </button>
               )}
             </div>
@@ -141,7 +145,7 @@ export function MyTripsModal({
 
                     <div className="trip-details-box">
                       <div className="trip-top-row">
-                        <span className="booking-code-chip">Mã: {b.bookingCode}</span>
+                        <span className="booking-code-chip">{tx('Mã:', 'Code:')} {b.bookingCode}</span>
                         {getStatusBadge(b)}
                       </div>
 
@@ -150,16 +154,16 @@ export function MyTripsModal({
                       <div className="trip-meta-row">
                         <span>
                           <Calendar size={14} className="inline mr-1 text-primary-600" />
-                          Khởi hành: <strong>{b.departureDate}</strong> - Về: <strong>{b.returnDate}</strong>
+                          {tx('Khởi hành:', 'Departure:')} <strong>{b.departureDate}</strong> - {tx('Về:', 'Return:')} <strong>{b.returnDate}</strong>
                         </span>
-                        <span>Hành khách: <strong>{b.totalPassengers} người</strong></span>
+                        <span>{tx('Hành khách:', 'Guests:')} <strong>{b.totalPassengers} {tx('người', 'pax')}</strong></span>
                       </div>
 
                       <div className="trip-footer-row">
                         <div className="trip-price">
-                          <span className="price-label">Tổng thanh toán:</span>
+                          <span className="price-label">{tx('Tổng thanh toán:', 'Total Paid:')}</span>
                           <strong className="text-emerald">
-                            {Number(b.finalAmount || 0).toLocaleString('vi-VN')} đ
+                            {formatPrice(b.finalAmount || 0)}
                           </strong>
                         </div>
 
@@ -171,7 +175,7 @@ export function MyTripsModal({
                               onClick={() => onViewTicket(b)}
                             >
                               <QrCode size={15} />
-                              <span>Xem Vé Điện Tử QR</span>
+                              <span>{tx('Xem Vé Điện Tử QR', 'View QR E-Ticket')}</span>
                             </button>
                           ) : b.status === 'PENDING_PAYMENT' ? (
                             <button
@@ -179,7 +183,7 @@ export function MyTripsModal({
                               onClick={() => onViewTicket(b)}
                             >
                               <CreditCard size={15} />
-                              <span>Thanh Toán VietQR & Nhận Vé</span>
+                              <span>{tx('Thanh Toán VietQR & Nhận Vé', 'Pay VietQR & Unlock Ticket')}</span>
                             </button>
                           ) : (
                             <span
@@ -192,7 +196,7 @@ export function MyTripsModal({
                                 fontWeight: 600
                               }}
                             >
-                              <Lock size={13} /> Vé QR đã đóng
+                              <Lock size={13} /> {tx('Vé QR đã đóng', 'QR Ticket Closed')}
                             </span>
                           )}
 
@@ -203,7 +207,7 @@ export function MyTripsModal({
                               onClick={() => onOpenReview(b)}
                             >
                               <Star size={15} />
-                              <span>Đánh Giá Chuyến Đi</span>
+                              <span>{tx('Đánh Giá Chuyến Đi', 'Write a Review')}</span>
                             </button>
                           )}
 
@@ -216,7 +220,7 @@ export function MyTripsModal({
                               onClick={() => onCancelBooking(b)}
                             >
                               <RotateCcw size={14} />
-                              <span>Hủy Vé</span>
+                              <span>{tx('Hủy Vé', 'Cancel Booking')}</span>
                             </button>
                           )}
                         </div>

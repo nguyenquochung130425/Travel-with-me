@@ -1,125 +1,194 @@
 import React from 'react';
-import { Star, Clock, Plane, Bus, Heart, Calendar, ArrowRight, MapPin, Sparkles } from 'lucide-react';
+import { Star, Plane, Bus, Heart, MapPin } from 'lucide-react';
 import { useLocale } from '../context/LocaleContext';
 
 export function TourCard({ tour, onSelectTour, onToggleWishlist, isWishlisted }) {
-  const { formatPrice, t } = useLocale();
-  // Tìm giá thấp nhất từ schedules
+  const { formatPrice, tx, translateCategory, translateCity, formatDuration } = useLocale();
   const minPrice = Math.min(...tour.schedules.map((s) => Number(s.adultPrice)));
-  // Giá niêm yết tham chiếu (để hiển thị tiết kiệm giá trị)
   const originalPrice = Math.round((minPrice * 1.15) / 100000) * 100000;
-  // Lịch gần nhất còn chỗ
   const upcomingSchedule = tour.schedules.find((s) => s.status === 'AVAILABLE') || tour.schedules[0];
   const remainingSlots = upcomingSchedule ? upcomingSchedule.maxCapacity - upcomingSchedule.bookedSlots : 0;
 
   return (
-    <div className="tour-card animate-fade-in">
-      {/* Thumbnail Box */}
-      <div className="tour-card-image-box" onClick={() => onSelectTour(tour)}>
-        <img src={tour.thumbnailUrl} alt={tour.title} className="tour-card-img" loading="lazy" />
-        <div className="tour-card-overlay"></div>
+    <div
+      className="tour-card animate-fade-in"
+      style={{
+        borderRadius: '18px',
+        border: '1px solid rgba(226, 232, 240, 0.85)',
+        background: '#ffffff',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        overflow: 'hidden'
+      }}
+    >
+      <div>
+        {/* Thumbnail */}
+        <div
+          className="tour-card-image-box"
+          onClick={() => onSelectTour(tour)}
+          style={{ height: '192px', position: 'relative', overflow: 'hidden', cursor: 'pointer' }}
+        >
+          <img src={tour.thumbnailUrl} alt={tour.title} className="tour-card-img" loading="lazy" />
+          <div className="tour-card-overlay" />
 
-        {/* Top Badges */}
-        <div className="card-top-tags">
-          <span className="badge badge-duration">
-            <Clock size={12} />
-            {tour.durationDays}N{tour.durationNights}Đ
+          {/* Top Left Discount / Promo Badge */}
+          <span
+            style={{
+              position: 'absolute',
+              top: '12px',
+              left: '12px',
+              padding: '4px 10px',
+              borderRadius: '8px',
+              background: 'rgba(10, 31, 92, 0.9)',
+              color: '#ffffff',
+              fontSize: '0.68rem',
+              fontWeight: 700,
+              zIndex: 2
+            }}
+          >
+            {tx('Giảm 15%', '15% Off')}
           </span>
-          {tour.transportType === 'PLANE' ? (
-            <span className="badge badge-transport">
-              <Plane size={12} /> Vé máy bay
+
+          {/* Top Right Heart Wishlist */}
+          <button
+            className={`wishlist-heart-btn ${isWishlisted ? 'favorited heart-pop' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWishlist(tour.id);
+            }}
+            title={isWishlisted ? tx('Bỏ yêu thích', 'Remove from wishlist') : tx('Lưu vào yêu thích', 'Save to wishlist')}
+            aria-label="Wishlist"
+          >
+            <Heart size={16} fill={isWishlisted ? '#f43f5e' : 'none'} color={isWishlisted ? '#f43f5e' : '#475569'} />
+          </button>
+
+          {/* Bottom Image Duration & Transport */}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '10px',
+              left: '12px',
+              right: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '6px',
+              zIndex: 2
+            }}
+          >
+            <span
+              style={{
+                padding: '3px 9px',
+                borderRadius: '7px',
+                background: 'rgba(15, 23, 42, 0.78)',
+                color: '#ffffff',
+                fontSize: '0.7rem',
+                fontWeight: 600
+              }}
+            >
+              {formatDuration(tour.durationDays, tour.durationNights)}
             </span>
-          ) : (
-            <span className="badge badge-transport">
-              <Bus size={12} /> Limousine VIP
+            <span
+              style={{
+                padding: '3px 9px',
+                borderRadius: '7px',
+                background: 'rgba(13, 148, 136, 0.92)',
+                color: '#ffffff',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              {tour.transportType === 'PLANE' ? <Plane size={11} /> : <Bus size={11} />}
+              {tour.transportType === 'PLANE' ? tx('Máy bay', 'Flight') : tx('Xe VIP', 'VIP Coach')}
             </span>
-          )}
+          </div>
         </div>
 
-        {/* Wishlist Heart Icon */}
-        <button
-          className={`wishlist-heart-btn ${isWishlisted ? 'favorited heart-pop' : ''}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleWishlist(tour.id);
-          }}
-          title={isWishlisted ? 'Bỏ yêu thích' : 'Lưu vào yêu thích'}
-          aria-label="Wishlist"
-        >
-          <Heart size={18} fill={isWishlisted ? '#f43f5e' : 'none'} color={isWishlisted ? '#f43f5e' : '#fff'} />
-        </button>
+        {/* Body */}
+        <div style={{ padding: '16px 16px 12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', fontSize: '0.7rem' }}>
+            <span style={{ fontWeight: 800, color: '#0d9488', textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {translateCategory(tour.categoryName)}
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 700, color: '#f59e0b', flexShrink: 0 }}>
+              <Star size={13} fill="#f59e0b" color="#f59e0b" />
+              <span>{tour.ratingAverage}</span>
+              <span style={{ color: '#64748b', fontWeight: 500 }}>({tour.reviewCount})</span>
+            </span>
+          </div>
 
-        {/* Discount Badge & Category Pill on bottom of image */}
-        <div className="card-bottom-tags">
-          <span className="card-category-pill">
-            {tour.categoryName}
-          </span>
-          <span className="card-discount-pill">
-            <Sparkles size={11} /> Giảm 15%
-          </span>
+          <h3
+            onClick={() => onSelectTour(tour)}
+            title={tour.title}
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontWeight: 700,
+              fontSize: '0.93rem',
+              color: '#0f172a',
+              lineHeight: 1.4,
+              margin: '0 0 8px',
+              cursor: 'pointer',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden'
+            }}
+          >
+            {tour.title}
+          </h3>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '0.72rem', color: '#475569' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <MapPin size={13} style={{ color: '#0d9488', flexShrink: 0 }} />
+              <span>{tx('Từ:', 'From:')} <strong style={{ color: '#0f172a' }}>{translateCity(tour.departureCity)}</strong></span>
+            </span>
+            <span style={{ color: remainingSlots > 0 ? '#059669' : '#e11d48', fontWeight: 700, flexShrink: 0 }}>
+              {remainingSlots > 0 ? tx(`Còn ${remainingSlots} chỗ`, `${remainingSlots} left`) : tx('Hết chỗ', 'Sold out')}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* Card Content Body */}
-      <div className="tour-card-body">
-        {/* Rating & Departure */}
-        <div className="card-meta-row">
-          <div className="card-rating">
-            <Star size={15} className="star-filled" />
-            <span className="rating-val">{tour.ratingAverage}</span>
-            <span className="rating-count">({tour.reviewCount} đánh giá)</span>
+      {/* Footer Price + Action */}
+      <div style={{ padding: '12px 16px 16px', borderTop: '1px solid #eff4f8', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '8px' }}>
+        <div>
+          <div style={{ fontSize: '0.72rem', color: '#64748b', textDecoration: 'line-through' }}>
+            {formatPrice(originalPrice)}
           </div>
-          <div className="card-departure">
-            <MapPin size={13} className="text-primary-600 inline-icon" />
-            <span>Từ: <strong>{tour.departureCity}</strong></span>
+          <div style={{ fontFamily: 'var(--font-display)', fontSize: '1.08rem', fontWeight: 800, color: '#0a1f5c' }}>
+            {formatPrice(minPrice)}
           </div>
         </div>
 
-        {/* Tour Title */}
-        <h3 className="tour-card-title" onClick={() => onSelectTour(tour)} title={tour.title}>
-          {tour.title}
-        </h3>
-
-        {/* Highlight points / Schedules */}
-        <div className="card-schedule-info">
-          <div className="schedule-date-wrap">
-            <Calendar size={14} className="text-primary-600" />
-            <span>Khởi hành: <strong>{upcomingSchedule ? upcomingSchedule.departureDate : 'Hàng tuần'}</strong></span>
-          </div>
-          {remainingSlots > 0 ? (
-            <span className="slots-warning">
-              <span className="status-dot pulse-warning"></span>
-              Còn {remainingSlots} chỗ
-            </span>
-          ) : (
-            <span className="slots-soldout">
-              <span className="status-dot dot-soldout"></span>
-              Hết chỗ
-            </span>
-          )}
-        </div>
-
-        {/* Card Footer: Pricing & Action */}
-        <div className="tour-card-footer">
-          <div className="card-price-box">
-            <div className="price-original-row">
-              <span className="price-original">{formatPrice(originalPrice)}</span>
-              <span className="price-tag-save">Tiết kiệm 15%</span>
-            </div>
-            <div className="price-value">
-              {formatPrice(minPrice)}
-              <span className="price-unit">/{t('perPerson')}</span>
-            </div>
-          </div>
-          
-          <button
-            className="btn btn-primary btn-sm btn-card-action"
-            onClick={() => onSelectTour(tour)}
-          >
-            <span>{t('bookNow')}</span>
-            <ArrowRight size={15} className="btn-arrow-slide" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => onSelectTour(tour)}
+          style={{
+            padding: '8px 14px',
+            borderRadius: '11px',
+            border: 'none',
+            background: '#eff4f8',
+            color: '#0a1f5c',
+            fontSize: '0.78rem',
+            fontWeight: 800,
+            cursor: 'pointer',
+            transition: 'all 0.18s ease'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = '#0a1f5c';
+            e.currentTarget.style.color = '#ffffff';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = '#eff4f8';
+            e.currentTarget.style.color = '#0a1f5c';
+          }}
+        >
+          {tx('Chi tiết', 'Details')}
+        </button>
       </div>
     </div>
   );

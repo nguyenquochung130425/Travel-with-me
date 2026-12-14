@@ -3,6 +3,7 @@ import {
   Bell, CheckCheck, Clock, Mail, MessageSquare, Smartphone,
   Sparkles, Ticket, X, ChevronRight, Send, Heart, Compass
 } from 'lucide-react';
+import { useLocale } from '../context/LocaleContext';
 
 export function NotificationHub({
   isOpen,
@@ -16,6 +17,7 @@ export function NotificationHub({
   onSimulateReminder,
   onActionClick
 }) {
+  const { language, tx } = useLocale();
   const [activeTab, setActiveTab] = useState('ALL');
   const [isSimulating, setIsSimulating] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState('ZALO');
@@ -129,11 +131,11 @@ export function NotificationHub({
           <div className="notif-header-top-meta">
             <span className="concierge-status-pill">
               <span className="concierge-live-dot" />
-              Concierge Trực Tuyến 24/7
+              {tx('Concierge Trực Tuyến 24/7', '24/7 Online Concierge')}
             </span>
             {hasUnread && (
               <span className="unread-counter-badge">
-                {unreadCount} thông báo mới
+                {unreadCount} {tx('thông báo mới', 'unread')}
               </span>
             )}
           </div>
@@ -144,8 +146,8 @@ export function NotificationHub({
                 <Compass size={22} className="text-amber-400" />
               </div>
               <div>
-                <h3 className="notif-heading">Trợ Lý & Thông Báo Lữ Hành</h3>
-                <p className="notif-subtext">Cập nhật thời gian thực qua Zalo, SMS Brandname & Email</p>
+                <h3 className="notif-heading">{tx('Trợ Lý & Thông Báo Lữ Hành', 'Travel Assistant & Notifications')}</h3>
+                <p className="notif-subtext">{tx('Cập nhật thời gian thực qua Zalo, SMS Brandname & Email', 'Real-time updates via Zalo ZNS, SMS & Email')}</p>
               </div>
             </div>
 
@@ -154,13 +156,13 @@ export function NotificationHub({
                 <button
                   className="btn-mark-all-concierge"
                   onClick={onMarkAllAsRead}
-                  title="Đánh dấu tất cả đã đọc"
+                  title={tx('Đánh dấu tất cả đã đọc', 'Mark all as read')}
                 >
                   <CheckCheck size={15} />
-                  <span className="hidden-mobile">Đã đọc hết</span>
+                  <span className="hidden-mobile">{tx('Đã đọc hết', 'Mark Read')}</span>
                 </button>
               )}
-              <button className="btn-close-concierge" onClick={onClose} aria-label="Đóng">
+              <button className="btn-close-concierge" onClick={onClose} aria-label={tx('Đóng', 'Close')}>
                 <X size={20} />
               </button>
             </div>
@@ -172,31 +174,31 @@ export function NotificationHub({
               className={`concierge-tab-btn ${activeTab === 'ALL' ? 'active' : ''}`}
               onClick={() => setActiveTab('ALL')}
             >
-              Tất cả ({notifications.length})
+              {tx('Tất cả', 'All')} ({notifications.length})
             </button>
             <button
               className={`concierge-tab-btn ${activeTab === 'REMINDER' ? 'active' : ''}`}
               onClick={() => setActiveTab('REMINDER')}
             >
-              Nhắc lịch 24h
+              {tx('Nhắc lịch 24h', '24h Reminder')}
             </button>
             <button
               className={`concierge-tab-btn ${activeTab === 'TRIP' ? 'active' : ''}`}
               onClick={() => setActiveTab('TRIP')}
             >
-              Vé & QR Code
+              {tx('Vé & QR Code', 'Tickets & QR')}
             </button>
             <button
               className={`concierge-tab-btn ${activeTab === 'COMMUNITY' ? 'active' : ''}`}
               onClick={() => setActiveTab('COMMUNITY')}
             >
-              Cộng đồng & Review
+              {tx('Cộng đồng & Review', 'Community & Reviews')}
             </button>
             <button
               className={`concierge-tab-btn ${activeTab === 'PROMO' ? 'active' : ''}`}
               onClick={() => setActiveTab('PROMO')}
             >
-              Ưu đãi
+              {tx('Ưu đãi', 'Offers')}
             </button>
           </div>
         </div>
@@ -205,8 +207,8 @@ export function NotificationHub({
         <div className="notif-concierge-simulator">
           <div className="simulator-label-wrap">
             <Sparkles size={14} className="text-amber-500" />
-            <span className="sim-title">Giả lập tự động hóa:</span>
-            <span className="sim-desc">Nhắc lịch 24h trước giờ bay/khởi hành</span>
+            <span className="sim-title">{tx('Giả lập tự động hóa:', 'Automation Simulator:')}</span>
+            <span className="sim-desc">{tx('Nhắc lịch 24h trước giờ bay/khởi hành', '24h pre-departure reminder trigger')}</span>
           </div>
           <div className="simulator-actions-wrap">
             <select
@@ -214,9 +216,9 @@ export function NotificationHub({
               onChange={(e) => setSelectedChannel(e.target.value)}
               className="concierge-channel-select"
             >
-              <option value="ZALO">Kênh Zalo ZNS (Official)</option>
-              <option value="SMS">Kênh SMS Brandname (TravelWithMe)</option>
-              <option value="EMAIL">Kênh Email Tự Động (VIP)</option>
+              <option value="ZALO">{tx('Kênh Zalo ZNS (Official)', 'Zalo ZNS Channel (Official)')}</option>
+              <option value="SMS">{tx('Kênh SMS Brandname (TravelWithMe)', 'SMS Brandname Channel')}</option>
+              <option value="EMAIL">{tx('Kênh Email Tự Động (VIP)', 'Automated VIP Email Channel')}</option>
             </select>
             <button
               className="btn-trigger-reminder"
@@ -224,7 +226,7 @@ export function NotificationHub({
               disabled={isSimulating}
             >
               <Send size={13} />
-              <span>{isSimulating ? 'Đang gửi...' : 'Gửi Thử Nghiệm'}</span>
+              <span>{isSimulating ? tx('Đang gửi...', 'Sending...') : tx('Gửi Thử Nghiệm', 'Send Test')}</span>
             </button>
           </div>
         </div>
@@ -236,9 +238,12 @@ export function NotificationHub({
               <div className="empty-compass-box">
                 <Compass size={38} className="text-slate-300" />
               </div>
-              <h4 className="empty-title">Không có thông báo nào</h4>
+              <h4 className="empty-title">{tx('Không có thông báo nào', 'No notifications')}</h4>
               <p className="empty-desc">
-                Hệ thống Concierge sẽ lập tức thông báo khi có vé mới, lịch trình khởi hành hoặc tương tác từ cộng đồng.
+                {tx(
+                  'Hệ thống Concierge sẽ lập tức thông báo khi có vé mới, lịch trình khởi hành hoặc tương tác từ cộng đồng.',
+                  'Concierge will notify you promptly about tickets, departure reminders, and community replies.'
+                )}
               </p>
             </div>
           ) : (
@@ -260,7 +265,7 @@ export function NotificationHub({
                   {isReminder && (
                     <div className="reminder-urgency-ribbon">
                       <Clock size={12} />
-                      <span>Khởi hành trong 24 giờ tới</span>
+                      <span>{tx('Khởi hành trong 24 giờ tới', 'Departing within 24 hours')}</span>
                     </div>
                   )}
 
@@ -275,7 +280,7 @@ export function NotificationHub({
 
                     <span className="concierge-timestamp">
                       <Clock size={11} />
-                      <span>{notif.time || (notif.created_at ? new Date(notif.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'Vừa xong')}</span>
+                      <span>{notif.time || (notif.created_at ? new Date(notif.created_at).toLocaleTimeString(language === 'en' ? 'en-US' : 'vi-VN', { hour: '2-digit', minute: '2-digit' }) : tx('Vừa xong', 'Just now'))}</span>
                     </span>
                   </div>
 
@@ -293,7 +298,7 @@ export function NotificationHub({
                         }}
                       >
                         <Ticket size={14} />
-                        <span>Xem Vé Điện Tử QR Code</span>
+                        <span>{tx('Xem Vé Điện Tử QR Code', 'View QR E-Ticket')}</span>
                         <ChevronRight size={14} />
                       </button>
                     </div>
@@ -309,7 +314,7 @@ export function NotificationHub({
                         }}
                       >
                         <Sparkles size={14} />
-                        <span>Viết Đánh Giá & Chia Sẻ Ảnh</span>
+                        <span>{tx('Viết Đánh Giá & Chia Sẻ Ảnh', 'Rate & Share Photos')}</span>
                         <ChevronRight size={14} />
                       </button>
                     </div>
@@ -325,13 +330,13 @@ export function NotificationHub({
                         }}
                       >
                         <Heart size={14} />
-                        <span>Xem Bài Viết Cộng Đồng</span>
+                        <span>{tx('Xem Bài Viết Cộng Đồng', 'View Community Story')}</span>
                         <ChevronRight size={14} />
                       </button>
                     </div>
                   )}
 
-                  {isUnread && <span className="concierge-unread-dot" title="Chưa đọc" />}
+                  {isUnread && <span className="concierge-unread-dot" title={tx('Chưa đọc', 'Unread')} />}
                 </div>
               );
             })

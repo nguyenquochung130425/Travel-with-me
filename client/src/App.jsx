@@ -1,9 +1,18 @@
 import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
+import { Compass, ChevronDown, ChevronUp } from 'lucide-react';
+import { useLocale } from './context/LocaleContext';
 import { Sidebar } from './components/Sidebar';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
+import { HorizonPromoAndFlash } from './components/HorizonPromoAndFlash';
 import { FilterBar } from './components/FilterBar';
 import { TourCard } from './components/TourCard';
+import { HorizonDiscoverySections } from './components/HorizonDiscoverySections';
+import {
+  CustomTourModal,
+  BookingLookupModal,
+  QuickSearchModal
+} from './components/HorizonModals';
 
 import {
   mockTours,
@@ -80,6 +89,7 @@ function getInitialQueryParams() {
 }
 
 export default function App() {
+  const { tx, formatPrice } = useLocale();
   const initialQuery = useMemo(() => getInitialQueryParams(), []);
 
   // ── Core App & Auth State (Khai báo toàn bộ useState ở đầu component) ────────
@@ -108,14 +118,6 @@ export default function App() {
     }
   });
 
-  const [currentUser, setCurrentUser] = useState({
-    id: '3',
-    fullName: 'Khách Du Lịch',
-    email: '',
-    role: 'USER',
-    roleBadge: 'Khách Hàng Du Lịch'
-  });
-
   // Search & Filter State (Khởi tạo từ URL query string)
   const [filters, setFilters] = useState({
     departureCity: initialQuery.departureCity,
@@ -133,6 +135,15 @@ export default function App() {
   const [viewingTicket, setViewingTicket] = useState(null);
   const [showMyTrips, setShowMyTrips] = useState(false);
   const [reviewBookingTarget, setReviewBookingTarget] = useState(null);
+
+  // Horizon Dual-Menu Modals, Newsletter & Highlight State
+  const [showCustomTourModal, setShowCustomTourModal] = useState(false);
+  const [customTourPreset, setCustomTourPreset] = useState('');
+  const [showBookingLookupModal, setShowBookingLookupModal] = useState(false);
+  const [showQuickSearchModal, setShowQuickSearchModal] = useState(false);
+  const [highlightZone, setHighlightZone] = useState('');
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [showAllCatalogTours, setShowAllCatalogTours] = useState(false);
 
   // Sidebar Left Navigation State (CHỈ bật khi Admin thực sự đã đăng nhập)
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
@@ -278,16 +289,16 @@ export default function App() {
         }
       });
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true, is_read: 1 })));
-      showToast('Đã đánh dấu tất cả thông báo là đã đọc');
+      showToast(tx('Đã đánh dấu tất cả thông báo là đã đọc', 'All notifications marked as read'));
     } catch (e) {
       console.error(e);
     }
-  }, [showToast]);
+  }, [showToast, tx]);
 
   const handleSimulateReminder = useCallback(async (channel = 'ZALO') => {
     const token = localStorage.getItem('twm_token') || '';
     if (!authUser || !token) {
-      showToast('Vui lòng đăng nhập để thử nghiệm thông báo nhắc lịch!');
+      showToast(tx('Vui lòng đăng nhập để thử nghiệm thông báo nhắc lịch!', 'Please sign in to test trip reminder notifications!'));
       setShowAuth(true);
       return;
     }
@@ -306,14 +317,19 @@ export default function App() {
       const data = await res.json();
       if (res.ok && data.success && data.data) {
         setNotifications((prev) => [data.data, ...prev]);
-        showToast(`Đã gửi thông báo nhắc lịch 24h trước giờ khởi hành qua kênh [${channel}]!`);
+        showToast(
+          tx(
+            `Đã gửi thông báo nhắc lịch 24h trước giờ khởi hành qua kênh [${channel}]!`,
+            `Sent 24h departure reminder notification via [${channel}]!`
+          )
+        );
       } else {
-        showToast(data.message || 'Không thể gửi thông báo nhắc lịch');
+        showToast(data.message || tx('Không thể gửi thông báo nhắc lịch', 'Unable to send reminder notification'));
       }
     } catch {
-      showToast('Lỗi khi kích hoạt thông báo nhắc lịch');
+      showToast(tx('Lỗi khi kích hoạt thông báo nhắc lịch', 'Error triggering reminder notification'));
     }
-  }, [authUser, bookings, showToast]);
+  }, [authUser, bookings, showToast, tx]);
 
   const handleNotificationAction = useCallback((notif) => {
     const payload = notif?.data || {};
@@ -393,17 +409,13 @@ export default function App() {
   const handleLoginSuccess = useCallback((userData) => {
     setAuthUser(userData);
     setShowAuth(false);
-    if (userData?.role) {
-      setCurrentUser({
-        id: String(userData.userId || userData.id || '3'),
-        fullName: userData.fullName || 'Thành viên',
-        email: userData.email || '',
-        role: userData.role,
-        roleBadge: userData.role
-      });
-    }
-    showToast(`Chào mừng ${userData.fullName || 'bạn'} trở lại!`);
-  }, [showToast]);
+    showToast(
+      tx(
+        `Chào mừng ${userData.fullName || 'bạn'} trở lại!`,
+        `Welcome back, ${userData.fullName === 'Quản Trị Viên Hệ Thống' ? 'System Admin' : (userData.fullName || 'traveler')}!`
+      )
+    );
+  }, [showToast, tx]);
 
   const handleLogout = useCallback(() => {
     localStorage.removeItem('twm_token');
@@ -420,15 +432,8 @@ export default function App() {
     setShowMyTrips(false);
     setShowNotificationHub(false);
     setCurrentView('client');
-    setCurrentUser({
-      id: '3',
-      fullName: 'Khách Du Lịch',
-      email: '',
-      role: 'USER',
-      roleBadge: 'Khách Hàng Du Lịch'
-    });
-    showToast('Đã đăng xuất thành công');
-  }, [showToast]);
+    showToast(tx('Đã đăng xuất thành công', 'Logged out successfully'));
+  }, [showToast, tx]);
 
   const refreshTours = useCallback(async () => {
     const response = await fetch('/api/tours');
@@ -534,16 +539,16 @@ export default function App() {
   }, [refreshManagedTours, refreshTours, showToast]);
 
   const handleCreateTour = useCallback(
-    (tour) => sendAdminTourRequest('POST', '/api/admin/tours', tour, 'Đã thêm tour mới'),
-    [sendAdminTourRequest]
+    (tour) => sendAdminTourRequest('POST', '/api/admin/tours', tour, tx('Đã thêm tour mới', 'New tour created')),
+    [sendAdminTourRequest, tx]
   );
   const handleUpdateTour = useCallback(
-    (tour, changes) => sendAdminTourRequest('PUT', `/api/admin/tours/${encodeURIComponent(tour.id)}`, changes, 'Đã cập nhật tour'),
-    [sendAdminTourRequest]
+    (tour, changes) => sendAdminTourRequest('PUT', `/api/admin/tours/${encodeURIComponent(tour.id)}`, changes, tx('Đã cập nhật tour', 'Tour updated')),
+    [sendAdminTourRequest, tx]
   );
   const handleDeleteTour = useCallback(
-    (tour) => sendAdminTourRequest('DELETE', `/api/admin/tours/${encodeURIComponent(tour.id)}`, null, 'Đã ngừng kinh doanh tour'),
-    [sendAdminTourRequest]
+    (tour) => sendAdminTourRequest('DELETE', `/api/admin/tours/${encodeURIComponent(tour.id)}`, null, tx('Đã ngừng kinh doanh tour', 'Tour deactivated')),
+    [sendAdminTourRequest, tx]
   );
 
   // Tự động tải dữ liệu Admin từ SQL Server khi Admin/Staff đăng nhập hoặc mở Kênh Quản trị
@@ -627,6 +632,9 @@ export default function App() {
   }, [tours, keyword, filters, selectedCategory, showOnlyWishlist, wishlist]);
 
   const sortedTours = useMemo(() => {
+    const getTotalBooked = (t) =>
+      (t.schedules || []).reduce((sum, s) => sum + (Number(s.bookedSlots) || 0), 0);
+
     return [...filteredTours].sort((a, b) => {
       const pricesA = (a.schedules || []).map((s) => Number(s.adultPrice)).filter((p) => p > 0);
       const pricesB = (b.schedules || []).map((s) => Number(s.adultPrice)).filter((p) => p > 0);
@@ -635,15 +643,42 @@ export default function App() {
 
       if (sortBy === 'price_asc') return minA - minB;
       if (sortBy === 'price_desc') return minB - minA;
-      if (sortBy === 'rating') return (b.ratingAverage || 0) - (a.ratingAverage || 0);
-      return (b.reviewCount || 0) - (a.reviewCount || 0);
+
+      const revA = Number(a.reviewCount) || 0;
+      const revB = Number(b.reviewCount) || 0;
+      const bookA = getTotalBooked(a);
+      const bookB = getTotalBooked(b);
+      const ratA = Number(a.ratingAverage) || 0;
+      const ratB = Number(b.ratingAverage) || 0;
+
+      if (sortBy === 'rating') {
+        if (ratB !== ratA) return ratB - ratA;
+        return revB + bookB - (revA + bookA);
+      }
+
+      // Default 'popular': Ưu tiên các tour đã có lượt đi & đánh giá nhiều nhất
+      const hasActivityA = revA > 0 || bookA > 0 ? 1 : 0;
+      const hasActivityB = revB > 0 || bookB > 0 ? 1 : 0;
+      if (hasActivityB !== hasActivityA) return hasActivityB - hasActivityA;
+
+      const scoreA = revA + bookA;
+      const scoreB = revB + bookB;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return ratB - ratA;
     });
   }, [filteredTours, sortBy]);
+
+  const visibleCatalogTours = useMemo(() => {
+    if (showAllCatalogTours || showOnlyWishlist) {
+      return sortedTours;
+    }
+    return sortedTours.slice(0, 8);
+  }, [sortedTours, showAllCatalogTours, showOnlyWishlist]);
 
   // Wishlist toggle
   const handleToggleWishlist = (tourId) => {
     if (!authUser) {
-      showToast('Vui lòng đăng nhập để lưu tour vào danh sách yêu thích!');
+      showToast(tx('Vui lòng đăng nhập để lưu tour vào danh sách yêu thích!', 'Please sign in to save tours to your wishlist!'));
       setShowAuth(true);
       return;
     }
@@ -652,10 +687,10 @@ export default function App() {
       const exists = prev.includes(tourId);
       let updated;
       if (exists) {
-        showToast('Đã xóa tour khỏi danh sách yêu thích');
+        showToast(tx('Đã xóa tour khỏi danh sách yêu thích', 'Removed tour from wishlist'));
         updated = prev.filter((id) => id !== tourId);
       } else {
-        showToast('Đã lưu tour vào danh sách yêu thích!');
+        showToast(tx('Đã lưu tour vào danh sách yêu thích!', 'Saved tour to your wishlist!'));
         updated = [...prev, tourId];
       }
       try {
@@ -670,7 +705,7 @@ export default function App() {
   // Start Booking Flow
   const handleStartBooking = (draft) => {
     if (!authUser) {
-      showToast('Vui lòng đăng nhập để tiến hành đặt tour!');
+      showToast(tx('Vui lòng đăng nhập để tiến hành đặt tour!', 'Please sign in to book a tour!'));
       setShowAuth(true);
       return;
     }
@@ -704,7 +739,12 @@ export default function App() {
 
     setBookingDraft(null);
     setViewingTicket(newBooking);
-    showToast(`Chúc mừng! Đặt tour thành công - Mã vé: ${newBooking.bookingCode}`);
+    showToast(
+      tx(
+        `Chúc mừng! Đặt tour thành công - Mã vé: ${newBooking.bookingCode}`,
+        `Booking created successfully! Ticket code: ${newBooking.bookingCode}`
+      )
+    );
   };
 
   // Cancel Booking (Chờ kết quả API + Bearer JWT trước khi cập nhật UI)
@@ -721,16 +761,22 @@ export default function App() {
     const refundAmount = (booking.finalAmount * refundPercent) / 100;
 
     const confirmMsg =
-      `Chính sách hoàn hủy cho chuyến đi (Còn ${diffDays} ngày trước khởi hành):\n` +
-      `• Tỷ lệ hoàn tiền: ${refundPercent}%\n` +
-      `• Số tiền hoàn lại: ${refundAmount.toLocaleString('vi-VN')} đ\n\n` +
-      `Bạn có chắc chắn muốn hủy đơn hàng này không?`;
+      tx(
+        `Chính sách hoàn hủy cho chuyến đi (Còn ${diffDays} ngày trước khởi hành):\n` +
+        `• Tỷ lệ hoàn tiền: ${refundPercent}%\n` +
+        `• Số tiền hoàn lại: ${refundAmount.toLocaleString('vi-VN')} đ\n\n` +
+        `Bạn có chắc chắn muốn hủy đơn hàng này không?`,
+        `Cancellation & refund policy (${diffDays} days before departure):\n` +
+        `• Refund rate: ${refundPercent}%\n` +
+        `• Estimated refund: ${formatPrice(refundAmount)}\n\n` +
+        `Are you sure you want to cancel this booking?`
+      );
 
     if (!window.confirm(confirmMsg)) return;
 
     const token = localStorage.getItem('twm_token') || '';
     if (!token) {
-      showToast('Vui lòng đăng nhập lại để hủy đơn hàng!');
+      showToast(tx('Vui lòng đăng nhập lại để hủy đơn hàng!', 'Please sign in again to cancel this booking!'));
       setShowAuth(true);
       return;
     }
@@ -745,7 +791,7 @@ export default function App() {
       );
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.message || 'Không thể hủy đơn hàng lúc này.');
+        showToast(data.message || tx('Không thể hủy đơn hàng lúc này.', 'Unable to cancel this booking right now.'));
         return;
       }
 
@@ -778,9 +824,9 @@ export default function App() {
           return t;
         })
       );
-      showToast('Yêu cầu hủy đơn và hoàn tiền đã được xử lý thành công.');
+      showToast(tx('Yêu cầu hủy đơn và hoàn tiền đã được xử lý thành công.', 'Cancellation & refund processed successfully.'));
     } catch {
-      showToast('Lỗi kết nối máy chủ khi hủy đơn hàng.');
+      showToast(tx('Lỗi kết nối máy chủ khi hủy đơn hàng.', 'Server connection error while cancelling booking.'));
     }
   };
 
@@ -815,7 +861,7 @@ export default function App() {
         throw new Error(result.message || 'Không thể lưu đánh giá');
       }
 
-      showToast('Đánh giá xác thực của bạn đã được gửi thành công!');
+      showToast(tx('Đánh giá xác thực của bạn đã được gửi thành công!', 'Your verified review has been submitted successfully!'));
       refreshTours().catch(() => {});
       fetch('/api/notifications', { headers: { Authorization: `Bearer ${token}` } })
         .then((r) => r.json())
@@ -825,7 +871,7 @@ export default function App() {
         .catch(() => {});
     } catch (err) {
       console.error('[Lỗi gửi đánh giá]:', err);
-      showToast(err.message || 'Lỗi khi gửi đánh giá');
+      showToast(err.message || tx('Lỗi khi gửi đánh giá', 'Error submitting review'));
       throw err;
     }
   };
@@ -844,7 +890,7 @@ export default function App() {
       });
       const result = await res.json();
       if (res.ok && result.success) {
-        showToast(result.message || `Đã cập nhật trạng thái đơn thành: ${newStatus}`);
+        showToast(result.message || tx(`Đã cập nhật trạng thái đơn thành: ${newStatus}`, `Updated booking status to: ${newStatus}`));
         setAdminBookings((prev) =>
           prev.map((b) =>
             b.id === bookingId || b.bookingCode === bookingId
@@ -870,58 +916,58 @@ export default function App() {
             .catch(() => {});
         }
       } else {
-        showToast(result.message || 'Lỗi cập nhật trạng thái đơn');
+        showToast(result.message || tx('Lỗi cập nhật trạng thái đơn', 'Error updating booking status'));
       }
     } catch (err) {
       console.error('[handleUpdateBookingStatus] Lỗi kết nối:', err);
-      showToast('Không thể kết nối máy chủ để cập nhật trạng thái đơn');
+      showToast(tx('Không thể kết nối máy chủ để cập nhật trạng thái đơn', 'Unable to reach server to update booking status'));
     }
   };
 
   const openMyTripsHandler = useCallback(() => {
     if (!authUser) {
-      showToast('Vui lòng đăng nhập để xem lịch sử chuyến đi của bạn!');
+      showToast(tx('Vui lòng đăng nhập để xem lịch sử chuyến đi của bạn!', 'Please sign in to view your trip history!'));
       setShowAuth(true);
       return;
     }
     setShowMyTrips(true);
-  }, [authUser, showToast]);
+  }, [authUser, showToast, tx]);
 
   const openWishlistHandler = useCallback(() => {
     if (!authUser) {
-      showToast('Vui lòng đăng nhập để xem danh sách tour yêu thích!');
+      showToast(tx('Vui lòng đăng nhập để xem danh sách tour yêu thích!', 'Please sign in to view your wishlist!'));
       setShowAuth(true);
       return;
     }
     if (wishlist.length === 0) {
-      showToast('Danh sách yêu thích đang trống. Hãy nhấn thả tim ở các tour để lưu nhé!');
+      showToast(tx('Danh sách yêu thích đang trống. Hãy nhấn thả tim ở các tour để lưu nhé!', 'Your wishlist is empty. Tap the heart icon on any tour to save it!'));
       return;
     }
     setCurrentView('client');
     setShowOnlyWishlist(true);
-    showToast(`Đang hiển thị ${wishlist.length} tour trong danh sách yêu thích của bạn`);
+    showToast(tx(`Đang hiển thị ${wishlist.length} tour trong danh sách yêu thích của bạn`, `Showing ${wishlist.length} saved tour(s) in your wishlist`));
     setTimeout(() => {
       const el = document.getElementById('catalog-section');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
     }, 60);
-  }, [authUser, wishlist.length, showToast]);
+  }, [authUser, wishlist.length, showToast, tx]);
 
   const openRoleModalHandler = useCallback(() => {
     if (isAuthenticatedAdmin) {
       setShowRoleModal(true);
     } else {
-      showToast('Chỉ tài khoản Quản trị viên (Admin) mới có quyền truy cập bảng phân quyền');
+      showToast(tx('Chỉ tài khoản Quản trị viên (Admin) mới có quyền truy cập bảng phân quyền', 'Only Admin accounts can access Role Assignment'));
     }
-  }, [isAuthenticatedAdmin, showToast]);
+  }, [isAuthenticatedAdmin, showToast, tx]);
 
   const openNotificationsHandler = useCallback(() => {
     if (!authUser) {
-      showToast('Vui lòng đăng nhập để xem thông báo chuyến đi của bạn!');
+      showToast(tx('Vui lòng đăng nhập để xem thông báo chuyến đi của bạn!', 'Please sign in to view your trip notifications!'));
       setShowAuth(true);
       return;
     }
     setShowNotificationHub(true);
-  }, [authUser, showToast]);
+  }, [authUser, showToast, tx]);
 
   const unreadNotificationsCount = useMemo(
     () => notifications.filter(isNotificationUnread).length,
@@ -931,6 +977,167 @@ export default function App() {
   const completedBookings = useMemo(
     () => bookings.filter((b) => b.status === 'COMPLETED'),
     [bookings]
+  );
+
+  const scrollToCatalog = useCallback(() => {
+    setCurrentView('client');
+    setShowOnlyWishlist(false);
+    setTimeout(() => {
+      const el = document.getElementById('catalog-section');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }, 80);
+  }, []);
+
+  const scrollToFlashSale = useCallback(() => {
+    setCurrentView('client');
+    setTimeout(() => {
+      const el = document.getElementById('flash-sale-section');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }, 80);
+  }, []);
+
+  const handleResetAllFilters = useCallback(() => {
+    setKeyword('');
+    setSelectedCategory('all');
+    setShowOnlyWishlist(false);
+    setShowAllCatalogTours(false);
+    setSortBy('popular');
+    setFilters({
+      departureCity: 'all',
+      destinationCity: 'all',
+      departureDate: '',
+      priceRange: 'all'
+    });
+    showToast(tx('Đã đặt lại toàn bộ bộ lọc tour', 'Cleared all tour filters'));
+  }, [showToast, tx]);
+
+  const handleSelectDepartureHub = useCallback(
+    (hub) => {
+      setCurrentView('client');
+      setShowOnlyWishlist(false);
+      setFilters((prev) => ({ ...prev, departureCity: hub }));
+      showToast(
+        hub === 'all'
+          ? tx('Đang hiển thị tour từ tất cả điểm khởi hành', 'Showing tours from all departure hubs')
+          : tx(`Đã lọc điểm khởi hành từ ${hub}`, `Filtered departures from ${hub}`)
+      );
+      setTimeout(() => {
+        const el = document.getElementById('catalog-section');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
+    },
+    [showToast, tx]
+  );
+
+  const handleFilterDestination = useCallback(
+    (term) => {
+      setCurrentView('client');
+      setShowOnlyWishlist(false);
+      setSelectedCategory('all');
+      setKeyword(term || '');
+      if (term) {
+        showToast(tx(`Đang lọc các hành trình đến "${term}"`, `Filtering journeys to "${term}"`));
+      }
+      setTimeout(() => {
+        const el = document.getElementById('catalog-section');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
+    },
+    [showToast, tx]
+  );
+
+  const handleFilterCategoryName = useCallback(
+    (nameOrAll) => {
+      setCurrentView('client');
+      setShowOnlyWishlist(false);
+      setKeyword('');
+      if (!nameOrAll || nameOrAll === 'all') {
+        setSelectedCategory('all');
+      } else {
+        const lower = nameOrAll.toLowerCase();
+        const matched = categories.find(
+          (c) => String(c.name || '').toLowerCase() === lower || String(c.name || '').toLowerCase().includes(lower)
+        );
+        if (matched) {
+          setSelectedCategory(matched.id);
+        } else {
+          setKeyword(nameOrAll);
+        }
+      }
+      setTimeout(() => {
+        const el = document.getElementById('catalog-section');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
+    },
+    [categories]
+  );
+
+  const handleQuickFilterTag = useCallback(
+    (tagKey) => {
+      setCurrentView('client');
+      setShowOnlyWishlist(false);
+      setKeyword('');
+      if (tagKey === 'promo') {
+        setSelectedCategory('all');
+        setSortBy('price_asc');
+        showToast(tx('Đang hiển thị các tour có mức giá ưu đãi tốt nhất', 'Showing best-value promotional tours'));
+      } else if (tagKey === 'featured') {
+        setSelectedCategory('all');
+        setSortBy('rating');
+        showToast(tx('Đang hiển thị các hành trình được đánh giá cao nhất', 'Showing top-rated signature journeys'));
+      } else if (tagKey === 'island') {
+        const islandCat = categories.find((c) => String(c.name || '').toLowerCase().includes('biển'));
+        setSelectedCategory(islandCat ? islandCat.id : 'all');
+        setSortBy('popular');
+        showToast(tx('Đã lọc nhóm Tour Thiên Đường Biển Đảo', 'Filtered Beach & Island Paradise tours'));
+      } else if (tagKey === 'luxury') {
+        const luxCat = categories.find((c) => String(c.name || '').toLowerCase().includes('nghỉ dưỡng'));
+        setSelectedCategory(luxCat ? luxCat.id : 'all');
+        setSortBy('rating');
+        showToast(tx('Đã lọc nhóm Tour Nghỉ Dưỡng 5 Sao', 'Filtered 5-Star Resort Getaways'));
+      }
+      setTimeout(() => {
+        const el = document.getElementById('catalog-section');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
+    },
+    [categories, showToast, tx]
+  );
+
+  const handleHighlightMenu = useCallback(
+    (zoneId) => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setHighlightZone(zoneId);
+      showToast(
+        zoneId === 'top-utility-bar'
+          ? tx('Đang nhấn mạnh Menu Dịch Vụ & Tiện Ích Lữ Hành (Trên)', 'Highlighting Top Functional Travel Services Bar')
+          : tx('Đang nhấn mạnh Menu Điểm Đến & Trải Nghiệm (Chính)', 'Highlighting Main Destinations & Experiences Navigation')
+      );
+      setTimeout(() => {
+        setHighlightZone((prev) => (prev === zoneId ? '' : prev));
+      }, 3100);
+    },
+    [showToast, tx]
+  );
+
+  const handleOpenCustomTour = useCallback((preset = '') => {
+    setCustomTourPreset(typeof preset === 'string' ? preset : '');
+    setShowCustomTourModal(true);
+  }, []);
+
+  const handleNewsletterSubmit = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (!newsletterEmail.trim()) return;
+      showToast(
+        tx(
+          `Cảm ơn! Chúng tôi đã gửi voucher ưu đãi tới ${newsletterEmail.trim()}`,
+          `Thank you! Your exclusive travel voucher was sent to ${newsletterEmail.trim()}`
+        )
+      );
+      setNewsletterEmail('');
+    },
+    [newsletterEmail, showToast, tx]
   );
 
   return (
@@ -979,7 +1186,7 @@ export default function App() {
 
       {/* Main Viewport Container */}
       <div className="app-main-viewport">
-        {/* Top Navbar */}
+        {/* Top Dual-Menu Navbar */}
         <Navbar
           currentView={effectiveView}
           setCurrentView={setCurrentView}
@@ -997,22 +1204,44 @@ export default function App() {
           canShowSidebar={isAuthenticatedAdmin}
           onOpenNotifications={openNotificationsHandler}
           unreadNotificationsCount={unreadNotificationsCount}
+          tours={tours}
+          selectedDeparture={filters.departureCity}
+          onSelectDepartureHub={handleSelectDepartureHub}
+          onFilterDestination={handleFilterDestination}
+          onFilterCategoryName={handleFilterCategoryName}
+          onScrollToFlashSale={scrollToFlashSale}
+          onOpenCustomTour={handleOpenCustomTour}
+          onOpenBookingLookup={() => setShowBookingLookupModal(true)}
+          onOpenSearchModal={() => setShowQuickSearchModal(true)}
+          highlightZone={highlightZone}
         />
 
         {/* MAIN VIEW: CLIENT OR COMMUNITY OR ADMIN */}
         {effectiveView === 'client' ? (
-          <main>
+          <main style={{ backgroundColor: 'var(--horizon-sand)' }}>
             <HeroSection
               filters={filters}
               setFilters={setFilters}
-              onSearch={() => {
+              keyword={keyword}
+              setKeyword={(kw) => {
                 setShowOnlyWishlist(false);
-                const el = document.getElementById('catalog-section');
-                if (el) el.scrollIntoView({ behavior: 'smooth' });
+                setKeyword(kw);
               }}
+              onSelectCategoryName={handleFilterCategoryName}
+              onOpenCustomTour={() => handleOpenCustomTour()}
+              onSearch={scrollToCatalog}
             />
 
-            <section id="catalog-section" className="container tours-grid-section">
+            <HorizonPromoAndFlash
+              tours={tours}
+              onSelectTour={(t) => setActiveTourDetail(t)}
+              onQuickFilterTag={handleQuickFilterTag}
+              onScrollToFlashSale={scrollToFlashSale}
+              onHighlightMenu={handleHighlightMenu}
+              showToast={showToast}
+            />
+
+            <section id="catalog-section" className="horizon-container" style={{ paddingTop: '24px', paddingBottom: '28px' }}>
               {showOnlyWishlist && (
                 <div
                   style={{
@@ -1036,7 +1265,7 @@ export default function App() {
                       gap: '8px'
                     }}
                   >
-                    <span>❤️</span> Đang xem danh sách yêu thích của bạn ({wishlist.length} tour)
+                    <span>❤️</span> {tx(`Đang xem danh sách yêu thích của bạn (${wishlist.length} tour)`, `Viewing your wishlist (${wishlist.length} tours)`)}
                   </span>
                   <button
                     type="button"
@@ -1044,7 +1273,7 @@ export default function App() {
                     onClick={() => setShowOnlyWishlist(false)}
                     style={{ fontSize: '13px', padding: '4px 14px', borderRadius: '8px' }}
                   >
-                    Xem tất cả tour
+                    {tx('Xem tất cả tour', 'View All Tours')}
                   </button>
                 </div>
               )}
@@ -1056,6 +1285,8 @@ export default function App() {
                   setShowOnlyWishlist(false);
                   setSelectedCategory(cat);
                 }}
+                priceRange={filters.priceRange}
+                setPriceRange={(pr) => setFilters((prev) => ({ ...prev, priceRange: pr }))}
                 keyword={keyword}
                 setKeyword={(kw) => {
                   setShowOnlyWishlist(false);
@@ -1064,12 +1295,14 @@ export default function App() {
                 sortBy={sortBy}
                 setSortBy={setSortBy}
                 totalResults={sortedTours.length}
+                displayedCount={visibleCatalogTours.length}
+                onResetAll={handleResetAllFilters}
               />
 
               {/* Skeleton Loading hoặc Tour Cards Grid */}
               {toursLoading ? (
-                <div className="tours-cards-grid" aria-label="Đang tải danh sách tour">
-                  {Array.from({ length: 6 }).map((_, idx) => (
+                <div className="tours-cards-grid" aria-label={tx('Đang tải danh sách tour', 'Loading tours')}>
+                  {Array.from({ length: 8 }).map((_, idx) => (
                     <div key={idx} className="tour-card tour-card-skeleton">
                       <div className="skeleton-img skeleton-shimmer" />
                       <div className="skeleton-body">
@@ -1082,48 +1315,84 @@ export default function App() {
                   ))}
                 </div>
               ) : sortedTours.length > 0 ? (
-                <div className="tours-cards-grid">
-                  {sortedTours.map((tour) => (
-                    <TourCard
-                      key={tour.id}
-                      tour={tour}
-                      onSelectTour={(t) => setActiveTourDetail(t)}
-                      onToggleWishlist={handleToggleWishlist}
-                      isWishlisted={wishlist.includes(tour.id)}
-                    />
-                  ))}
-                </div>
+                <>
+                  <div className="tours-cards-grid">
+                    {visibleCatalogTours.map((tour) => (
+                      <TourCard
+                        key={tour.id}
+                        tour={tour}
+                        onSelectTour={(t) => setActiveTourDetail(t)}
+                        onToggleWishlist={handleToggleWishlist}
+                        isWishlisted={wishlist.includes(tour.id)}
+                      />
+                    ))}
+                  </div>
+
+                  {sortedTours.length > 8 && !showOnlyWishlist && (
+                    <div className="catalog-expand-bar">
+                      {!showAllCatalogTours ? (
+                        <button
+                          type="button"
+                          className="catalog-view-all-btn"
+                          onClick={() => setShowAllCatalogTours(true)}
+                        >
+                          <span>
+                            {tx(
+                              `Xem tất cả tour (${sortedTours.length} hành trình)`,
+                              `View all tours (${sortedTours.length} journeys)`
+                            )}
+                          </span>
+                          <ChevronDown size={18} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="catalog-view-all-btn is-collapse"
+                          onClick={() => {
+                            setShowAllCatalogTours(false);
+                            const el = document.getElementById('catalog-section');
+                            if (el) el.scrollIntoView({ behavior: 'smooth' });
+                          }}
+                        >
+                          <span>
+                            {tx(
+                              'Thu gọn (Chỉ hiện 8 tour được đi & đánh giá cao)',
+                              'Show less (Top 8 booked & reviewed tours)'
+                            )}
+                          </span>
+                          <ChevronUp size={18} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="no-tours-found glass-panel">
-                  <h3>Không tìm thấy tour phù hợp</h3>
-                  <p>Quý khách vui lòng thử điều chỉnh lại bộ lọc hoặc tìm kiếm từ khóa khác.</p>
+                  <h3>{tx('Không tìm thấy tour phù hợp', 'No matching tours found')}</h3>
+                  <p>{tx('Quý khách vui lòng thử điều chỉnh lại bộ lọc hoặc tìm kiếm từ khóa khác.', 'Please try adjusting your filters or searching with different keywords.')}</p>
                   <button
                     type="button"
                     className="btn btn-outline"
-                    onClick={() => {
-                      setKeyword('');
-                      setSelectedCategory('all');
-                      setShowOnlyWishlist(false);
-                      setFilters({
-                        departureCity: 'all',
-                        destinationCity: 'all',
-                        departureDate: '',
-                        priceRange: 'all'
-                      });
-                    }}
+                    onClick={handleResetAllFilters}
                   >
-                    Xóa toàn bộ bộ lọc
+                    {tx('Xóa toàn bộ bộ lọc', 'Clear All Filters')}
                   </button>
                 </div>
               )}
             </section>
+
+            <HorizonDiscoverySections
+              tours={tours}
+              onFilterDestination={handleFilterDestination}
+              onResetAll={handleResetAllFilters}
+            />
           </main>
         ) : effectiveView === 'community' ? (
           <main>
             <Suspense
               fallback={
                 <div className="container" style={{ padding: '48px 0', textAlign: 'center', color: '#64748b' }}>
-                  Đang tải Cộng đồng & Nhật ký hành trình...
+                  {tx('Đang tải Cộng đồng & Nhật ký hành trình...', 'Loading Travel Community & Stories...')}
                 </div>
               }
             >
@@ -1146,7 +1415,7 @@ export default function App() {
                     setCurrentView('client');
                     setActiveTourDetail(matched);
                   } else {
-                    showToast('Chuyển hướng đến danh mục khám phá tour...');
+                    showToast(tx('Chuyển hướng đến danh mục khám phá tour...', 'Redirecting to tour catalog...'));
                     setCurrentView('client');
                   }
                 }}
@@ -1158,7 +1427,7 @@ export default function App() {
             <Suspense
               fallback={
                 <div className="container" style={{ padding: '48px 0', textAlign: 'center', color: '#64748b' }}>
-                  Đang tải Kênh Quản Trị...
+                  {tx('Đang tải Kênh Quản Trị...', 'Loading Admin Portal...')}
                 </div>
               }
             >
@@ -1168,6 +1437,7 @@ export default function App() {
                 bookings={adminBookings}
                 coupons={coupons}
                 isTourAdmin={isAuthenticatedAdmin}
+                currentAdminId={authUser?.userId}
                 onUpdateBookingStatus={handleUpdateBookingStatus}
                 onCreateTour={handleCreateTour}
                 onUpdateTour={handleUpdateTour}
@@ -1181,61 +1451,148 @@ export default function App() {
         )}
 
         {/* FOOTER */}
-        <footer className="footer-wrapper">
-          <div className="container footer-container">
-            <div className="footer-col">
-              <h4 className="footer-title">TRAVEL WITH ME</h4>
-              <p className="footer-desc">
-                Hệ thống đặt tour du lịch trực tuyến hàng đầu Việt Nam. Khám phá vẻ đẹp kỳ vĩ của dải đất hình chữ S với dịch vụ tận tâm và chuyên nghiệp.
+        <footer className="horizon-footer">
+          <div className="horizon-footer-grid">
+            <div className="f-col-4" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#0d9488', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Compass size={20} />
+                </div>
+                <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem', fontWeight: 800, color: '#ffffff' }}>
+                  TRAVEL WITH ME
+                </span>
+              </div>
+              <p style={{ fontSize: '0.78rem', lineHeight: 1.6, margin: 0, color: 'rgba(255,255,255,0.75)' }}>
+                {tx(
+                  'Thương hiệu Lữ hành & Trải nghiệm Cao cấp chuẩn quốc tế. Hơn 40+ hành trình chọn lọc tại Việt Nam, tích hợp thanh toán VietQR realtime & vé điện tử mã hóa.',
+                  'Vietnam’s premier online travel & experience platform. 40+ curated routes with real-time VietQR payments & encrypted QR boarding passes.'
+                )}
               </p>
-              <div className="footer-hotline">
-                <span>Hotline hỗ trợ 24/7:</span>
-                <strong>1900 6868 - 0912 345 678</strong>
+              <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.88)', paddingTop: '4px' }}>
+                <span>{tx('Hotline hỗ trợ 24/7:', '24/7 Support Hotline:')} </span>
+                <strong style={{ color: '#f59e0b' }}>1900 6868 - 0912 345 678</strong>
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.58)' }}>
+                {tx(
+                  'Giấy phép kinh doanh lữ hành Quốc tế số: 01-1234/2026/TCDL-GP LHQT.',
+                  'International Tour Operator License No.: 01-1234/2026/TCDL-GP LHQT.'
+                )}
               </div>
             </div>
 
-            <div className="footer-col">
-              <h5 className="col-heading">Điểm Đến Hấp Dẫn</h5>
-              <ul className="footer-links">
-                <li>Du Thuyền Vịnh Hạ Long</li>
-                <li>Đà Nẵng - Cầu Vàng - Hội An</li>
-                <li>Chinh Phục Đỉnh Fansipan Sa Pa</li>
-                <li>Thiên Đường Biển Đảo Phú Quốc</li>
-                <li>Mùa Hoa Tam Giác Mạch Hà Giang</li>
+            <div className="f-col-2">
+              <div className="horizon-footer-heading">{tx('Điểm Đến Nổi Bật', 'Top Destinations')}</div>
+              <ul className="horizon-footer-links">
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => handleFilterDestination('Phú Quốc')}>
+                    {tx('Tour Phú Quốc', 'Phu Quoc Island')}
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => handleFilterDestination('Hạ Long')}>
+                    {tx('Du Thuyền Vịnh Hạ Long', 'Ha Long Bay Cruises')}
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => handleFilterDestination('Đà Nẵng')}>
+                    {tx('Đà Nẵng - Hội An - Huế', 'Da Nang - Hoi An')}
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => handleFilterDestination('Sa Pa')}>
+                    {tx('Chinh Phục Sa Pa', 'Sapa Highlands')}
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => handleFilterDestination('Hà Giang')}>
+                    {tx('Cao Nguyên Đá Hà Giang', 'Ha Giang Loop')}
+                  </button>
+                </li>
               </ul>
             </div>
 
-            <div className="footer-col">
-              <h5 className="col-heading">Chính Sách & Hỗ Trợ</h5>
-              <ul className="footer-links">
-                <li>Điều khoản sử dụng</li>
-                <li>Chính sách bảo mật thông tin</li>
-                <li>Chính sách hoàn tiền & Hủy tour</li>
-                <li>Bảo hiểm du lịch trọn gói</li>
-                <li>Hướng dẫn thanh toán trực tuyến</li>
+            <div className="f-col-3">
+              <div className="horizon-footer-heading">{tx('Dịch Vụ & Tiện Ích', 'Travel Services')}</div>
+              <ul className="horizon-footer-links">
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => handleOpenCustomTour('Combo Vé máy bay & Resort 5 sao')}>
+                    {tx('Đặt Combo Vé + Khách sạn', 'Flight & Resort Combo')}
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => handleOpenCustomTour('Thiết kế Tour đoàn & Teambuilding Doanh nghiệp')}>
+                    {tx('Thiết kế Tour Đoàn (MICE)', 'Custom Corporate MICE')}
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => setShowBookingLookupModal(true)}>
+                    {tx('Tra cứu Mã Booking & Vé QR', 'Lookup Booking & QR Ticket')}
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="horizon-footer-link-btn" onClick={() => setCurrentView('community')}>
+                    {tx('Cộng đồng & Nhật ký hành trình', 'Community & Travel Journal')}
+                  </button>
+                </li>
               </ul>
             </div>
 
-            <div className="footer-col">
-              <h5 className="col-heading">Phương Thức Thanh Toán</h5>
-              <div className="payment-badges-row">
+            <div className="f-col-3">
+              <div className="horizon-footer-heading">{tx('Nhận Săn Deal Giờ Chót', 'Last-Minute Deals')}</div>
+              <p style={{ fontSize: '0.76rem', color: 'rgba(255,255,255,0.68)', margin: '0 0 10px' }}>
+                {tx(
+                  'Đăng ký nhận mã giảm giá sớm và suất đặt Flash Sale giảm tới 25%.',
+                  'Subscribe for early-bird vouchers and Flash Sale drops up to 25% off.'
+                )}
+              </p>
+              <form onSubmit={handleNewsletterSubmit} style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="email"
+                  required
+                  value={newsletterEmail}
+                  onChange={(e) => setNewsletterEmail(e.target.value)}
+                  placeholder="Email..."
+                  style={{
+                    flex: 1,
+                    padding: '9px 12px',
+                    borderRadius: '9px',
+                    background: 'rgba(255,255,255,0.1)',
+                    border: '1px solid rgba(255,255,255,0.22)',
+                    color: '#ffffff',
+                    fontSize: '0.78rem',
+                    outline: 'none'
+                  }}
+                />
+                <button
+                  type="submit"
+                  style={{
+                    padding: '9px 14px',
+                    borderRadius: '9px',
+                    background: '#0d9488',
+                    border: 'none',
+                    color: '#ffffff',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {tx('Gửi', 'Join')}
+                </button>
+              </form>
+              <div className="payment-badges-row" style={{ marginTop: '14px' }}>
+                <span className="pay-badge">VietQR</span>
                 <span className="pay-badge">VNPay</span>
                 <span className="pay-badge">MoMo</span>
-                <span className="pay-badge">VietQR</span>
                 <span className="pay-badge">Visa</span>
-                <span className="pay-badge">Mastercard</span>
               </div>
-              <p className="license-text">
-                Giấy phép kinh doanh lữ hành Quốc tế số: 01-1234/2026/TCDL-GP LHQT.
-              </p>
             </div>
           </div>
 
-          <div className="footer-bottom-bar">
-            <div className="container bottom-bar-inner">
-              <span>© 2026 Travel With Me. Tất cả quyền được bảo lưu.</span>
-              <span>Thiết kế & Vận hành bởi Travel With Me Team.</span>
-            </div>
+          <div className="horizon-footer-bottom">
+            {tx(
+              '© 2026 Travel With Me — Kiến trúc Menu Kép Lĩnh Vực & Công Năng (Horizon UI). Tất cả quyền được bảo lưu.',
+              '© 2026 Travel With Me — Dual-Menu Architecture (Domain & Utility). All rights reserved.'
+            )}
           </div>
         </footer>
 
@@ -1318,13 +1675,7 @@ export default function App() {
             <RoleModal
               isOpen={showRoleModal}
               onClose={() => setShowRoleModal(false)}
-              currentUser={authUser || currentUser}
-              onSelectUser={(user) => {
-                setCurrentUser(user);
-                if (user.role === 'USER' && currentView === 'admin') {
-                  setCurrentView('client');
-                }
-              }}
+              currentUser={authUser}
               onNotify={showToast}
             />
           </Suspense>
@@ -1342,6 +1693,41 @@ export default function App() {
               onActionClick={handleNotificationAction}
             />
           </Suspense>
+        )}
+
+        {showCustomTourModal && (
+          <CustomTourModal
+            key={customTourPreset || 'default'}
+            isOpen={showCustomTourModal}
+            presetNote={customTourPreset}
+            authUser={authUser}
+            onClose={() => setShowCustomTourModal(false)}
+            showToast={showToast}
+          />
+        )}
+
+        {showBookingLookupModal && (
+          <BookingLookupModal
+            isOpen={showBookingLookupModal}
+            onClose={() => setShowBookingLookupModal(false)}
+            authUser={authUser}
+            onOpenAuth={() => setShowAuth(true)}
+            onOpenMyTrips={() => setShowMyTrips(true)}
+            onOpenTicket={(b) => setViewingTicket(b)}
+          />
+        )}
+
+        {showQuickSearchModal && (
+          <QuickSearchModal
+            isOpen={showQuickSearchModal}
+            onClose={() => setShowQuickSearchModal(false)}
+            keyword={keyword}
+            setKeyword={(kw) => {
+              setShowOnlyWishlist(false);
+              setKeyword(kw);
+            }}
+            onSearch={scrollToCatalog}
+          />
         )}
       </div>
     </div>

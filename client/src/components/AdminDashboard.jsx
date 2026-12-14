@@ -9,6 +9,7 @@ import {
   Building2, TimerReset, BadgeCheck
 } from 'lucide-react';
 import { AdminTourForm } from './AdminTourForm';
+import { useLocale } from '../context/LocaleContext';
 
 async function fetchAdminSnapshot(isTourAdmin) {
   const token = localStorage.getItem('twm_token') || '';
@@ -40,6 +41,7 @@ export function AdminDashboard({
   coupons = [],
   onUpdateBookingStatus,
   isTourAdmin,
+  currentAdminId,
   onCreateTour,
   onUpdateTour,
   onDeleteTour,
@@ -47,6 +49,8 @@ export function AdminDashboard({
   revenueChart,
   dashboardSummary
 }) {
+  const { language, tx, formatPrice, translateCategory } = useLocale();
+  const isEn = language === 'en';
   const [activeTab, setActiveTab] = useState('bookings'); // 'bookings' | 'tours' | 'inventory' | 'coupons'
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -172,7 +176,20 @@ export function AdminDashboard({
   // Super Admin: Cập nhật vai trò tài khoản trong SQL Server (2.2)
   const handleUpdateUserRole = async (userId, nextRole) => {
     if (!isTourAdmin) {
-      setOpsBanner({ type: 'error', text: 'Truy cập trái quyền: Chỉ Super Admin mới có quyền thay đổi vai trò tài khoản!' });
+      setOpsBanner({
+        type: 'error',
+        text: tx('Truy cập trái quyền: Chỉ Super Admin mới có quyền thay đổi vai trò tài khoản!', 'Unauthorized: Only Super Admin can update account roles!')
+      });
+      return;
+    }
+    if (String(userId) === String(currentAdminId)) {
+      setOpsBanner({
+        type: 'error',
+        text: tx(
+          'Quản trị viên không thể tự thay đổi vai trò của chính mình. Chỉ được phân quyền cho các tài khoản khác!',
+          'Admins cannot modify their own role. You may only assign roles to other accounts!'
+        )
+      });
       return;
     }
     const token = localStorage.getItem('twm_token') || '';
@@ -193,10 +210,10 @@ export function AdminDashboard({
         setRoleUpdateMsg(json.message);
         setTimeout(() => setRoleUpdateMsg(''), 4000);
       } else {
-        setOpsBanner({ type: 'error', text: json.message || 'Không thể cập nhật vai trò người dùng.' });
+        setOpsBanner({ type: 'error', text: json.message || tx('Không thể cập nhật vai trò người dùng.', 'Unable to update user role.') });
       }
     } catch {
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi cập nhật phân quyền người dùng.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi cập nhật phân quyền người dùng.', 'Connection error while updating user role.') });
     }
   };
 
@@ -223,19 +240,29 @@ export function AdminDashboard({
   // Tính toán dữ liệu biểu đồ doanh thu 6 tháng gần nhất từ SQL
   const computedChart = useMemo(() => {
     if (effectiveChart && Array.isArray(effectiveChart) && effectiveChart.length > 0) {
-      return effectiveChart;
+      return effectiveChart.map((item) => {
+        if (!isEn) return item;
+        const mLabel = String(item.month || '').replace(/^Tháng\s*/i, 'Month ');
+        return {
+          ...item,
+          month: mLabel,
+          label: item.val !== undefined ? `${item.val}M VND` : item.label
+        };
+      });
     }
     const monthMap = {};
     effectiveBookings.forEach((b) => {
       if (['PAID', 'CONFIRMED', 'COMPLETED', 'IN_TOUR'].includes(b.status) && b.createdAt) {
         const d = new Date(b.createdAt);
         const m = d.getMonth() + 1;
-        const key = `Tháng ${m}`;
+        const key = isEn ? `Month ${m}` : `Tháng ${m}`;
         monthMap[key] = (monthMap[key] || 0) + Number(b.finalAmount || 0);
       }
     });
 
-    const defaultMonths = ['Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10'];
+    const defaultMonths = isEn
+      ? ['Month 5', 'Month 6', 'Month 7', 'Month 8', 'Month 9', 'Month 10']
+      : ['Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10'];
     return defaultMonths.map((m) => {
       const rev = monthMap[m] || 0;
       const millions = (rev / 1000000).toFixed(rev % 1000000 === 0 ? 0 : 1);
@@ -243,10 +270,10 @@ export function AdminDashboard({
         month: m,
         revenue: rev,
         val: Number(millions),
-        label: `${millions} triệu`
+        label: isEn ? `${millions}M` : `${millions} triệu`
       };
     });
-  }, [effectiveChart, effectiveBookings]);
+  }, [effectiveChart, effectiveBookings, isEn]);
 
   // Tìm giá trị max để scale cột biểu đồ cân đối và tìm tháng đạt kỷ lục
   const { maxVal, topMonthIndex } = useMemo(() => {
@@ -399,15 +426,15 @@ export function AdminDashboard({
         .replace(/>/g, '&gt;');
     const win = window.open('', '_blank', 'width=820,height=740');
     if (!win) {
-      setOpsBanner({ type: 'error', text: 'Trình duyệt đang chặn cửa sổ popup in hóa đơn. Vui lòng cho phép popup!' });
+      setOpsBanner({ type: 'error', text: tx('Trình duyệt đang chặn cửa sổ popup in hóa đơn. Vui lòng cho phép popup!', 'Browser blocked invoice popup window. Please allow popups!') });
       return;
     }
     win.document.write(`
       <!doctype html>
-      <html lang="vi">
+      <html lang="${isEn ? 'en' : 'vi'}">
       <head>
         <meta charset="utf-8" />
-        <title>Hóa Đơn Điện Tử - ${esc(b.bookingCode)}</title>
+        <title>${isEn ? 'E-Invoice' : 'Hóa Đơn Điện Tử'} - ${esc(b.bookingCode)}</title>
         <style>
           body { font-family: Arial, sans-serif; color: #0f172a; padding: 32px; max-width: 760px; margin: 0 auto; }
           .head { display: flex; justify-content: space-between; border-bottom: 2px solid #0a192f; padding-bottom: 16px; margin-bottom: 24px; }
@@ -425,33 +452,33 @@ export function AdminDashboard({
       <body>
         <div class="head">
           <div>
-            <div class="brand">TRAVEL WITH ME — HÓA ĐƠN ĐIỆN TỬ</div>
-            <div class="sub">Công ty Du lịch Lữ hành Travel With Me • Hotline: 1900 6868</div>
+            <div class="brand">TRAVEL WITH ME — ${isEn ? 'ELECTRONIC INVOICE' : 'HÓA ĐƠN ĐIỆN TỬ'}</div>
+            <div class="sub">${isEn ? 'Travel With Me Tour Operator' : 'Công ty Du lịch Lữ hành Travel With Me'} • Hotline: 1900 6868</div>
           </div>
           <div style="text-align:right">
-            <div><strong>Mã đơn:</strong> ${esc(b.bookingCode)}</div>
-            <div class="sub">Ngày xuất: ${new Date().toLocaleString('vi-VN')}</div>
+            <div><strong>${isEn ? 'Booking Code:' : 'Mã đơn:'}</strong> ${esc(b.bookingCode)}</div>
+            <div class="sub">${isEn ? 'Issued:' : 'Ngày xuất:'} ${new Date().toLocaleString(isEn ? 'en-US' : 'vi-VN')}</div>
             <span class="badge">${esc(b.paymentStatus)} / ${esc(b.status)}</span>
           </div>
         </div>
-        <p><strong>Khách hàng:</strong> ${esc(b.contactName)} &nbsp;|&nbsp; <strong>SĐT:</strong> ${esc(b.contactPhone)} &nbsp;|&nbsp; <strong>Email:</strong> ${esc(b.contactEmail)}</p>
+        <p><strong>${isEn ? 'Customer:' : 'Khách hàng:'}</strong> ${esc(b.contactName)} &nbsp;|&nbsp; <strong>${isEn ? 'Phone:' : 'SĐT:'}</strong> ${esc(b.contactPhone)} &nbsp;|&nbsp; <strong>Email:</strong> ${esc(b.contactEmail)}</p>
         <table>
-          <thead><tr><th>Hành trình Tour</th><th>Ngày đi</th><th>Số khách</th><th>Thành tiền</th></tr></thead>
+          <thead><tr><th>${isEn ? 'Tour Package' : 'Hành trình Tour'}</th><th>${isEn ? 'Departure' : 'Ngày đi'}</th><th>${isEn ? 'Passengers' : 'Số khách'}</th><th>${isEn ? 'Amount' : 'Thành tiền'}</th></tr></thead>
           <tbody>
             <tr>
               <td>${esc(b.tourTitle)}</td>
               <td>${esc(b.departureDate)}</td>
-              <td>${b.totalPassengers} (${b.numAdults} NL, ${b.numChildren} TE)</td>
-              <td>${Number(b.finalAmount || 0).toLocaleString('vi-VN')} đ</td>
+              <td>${b.totalPassengers} (${b.numAdults} ${isEn ? 'Adults' : 'NL'}, ${b.numChildren} ${isEn ? 'Children' : 'TE'})</td>
+              <td>${esc(formatPrice(b.finalAmount || 0))}</td>
             </tr>
           </tbody>
         </table>
-        <div class="total">Tổng thanh toán: ${Number(b.finalAmount || 0).toLocaleString('vi-VN')} VNĐ</div>
+        <div class="total">${isEn ? 'Total Paid:' : 'Tổng thanh toán:'} ${esc(formatPrice(b.finalAmount || 0))}</div>
         <div class="qr-box">
-          <strong>Mã vé điện tử Boarding Pass QR:</strong> ${esc(b.qrCodeToken || 'Chưa mở khóa (Chờ thanh toán)')}
+          <strong>${isEn ? 'Boarding Pass QR Code:' : 'Mã vé điện tử Boarding Pass QR:'}</strong> ${esc(b.qrCodeToken || (isEn ? 'Locked (Awaiting Payment)' : 'Chưa mở khóa (Chờ thanh toán)'))}
         </div>
         <div style="margin-top:24px;text-align:center">
-          <button onclick="window.print()" style="padding:10px 20px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700">In / Lưu PDF Hóa Đơn</button>
+          <button onclick="window.print()" style="padding:10px 20px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700">${isEn ? 'Print / Save PDF Invoice' : 'In / Lưu PDF Hóa Đơn'}</button>
         </div>
       </body>
       </html>
@@ -478,10 +505,10 @@ export function AdminDashboard({
         setOpsBanner({ type: 'success', text: json.message });
         await loadDataFromSql(false);
       } else {
-        setOpsBanner({ type: 'error', text: json.message || 'Không thể đối soát đơn hàng.' });
+        setOpsBanner({ type: 'error', text: json.message || tx('Không thể đối soát đơn hàng.', 'Unable to reconcile booking.') });
       }
     } catch {
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi đối soát giao dịch VietQR.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi đối soát giao dịch VietQR.', 'Connection error while reconciling VietQR transaction.') });
     } finally {
       setReconcilingCode('');
     }
@@ -518,7 +545,7 @@ export function AdminDashboard({
       setCheckinResult({
         ok: false,
         code: 'NETWORK_ERROR',
-        message: 'Lỗi kết nối máy chủ khi kiểm tra vé QR.'
+        message: tx('Lỗi kết nối máy chủ khi kiểm tra vé QR.', 'Server connection error while validating QR ticket.')
       });
     } finally {
       setCheckinLoading(false);
@@ -544,10 +571,10 @@ export function AdminDashboard({
         setOpsBanner({ type: 'success', text: json.message });
         await loadDataFromSql(false);
       } else {
-        setOpsBanner({ type: 'error', text: json.message || 'Không thể cập nhật yêu cầu tour đoàn.' });
+        setOpsBanner({ type: 'error', text: json.message || tx('Không thể cập nhật yêu cầu tour đoàn.', 'Unable to update group tour request.') });
       }
     } catch {
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi cập nhật yêu cầu B2B.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi cập nhật yêu cầu B2B.', 'Connection error while updating B2B request.') });
     } finally {
       setUpdatingCustomId(null);
     }
@@ -572,22 +599,26 @@ export function AdminDashboard({
         setOpsBanner({ type: 'success', text: json.message });
         await loadDataFromSql(false);
       } else {
-        setOpsBanner({ type: 'error', text: json.message || 'Không thể quét đơn quá hạn.' });
+        setOpsBanner({ type: 'error', text: json.message || tx('Không thể quét đơn quá hạn.', 'Unable to sweep expired bookings.') });
       }
     } catch {
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi thu hồi đơn quá hạn.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi thu hồi đơn quá hạn.', 'Connection error while sweeping expired bookings.') });
     } finally {
       setSweepingExpired(false);
     }
   };
 
   const handleDeleteTour = async (tour) => {
-    if (!window.confirm(`Ngừng kinh doanh tour "${tour.title}"? Tour và lịch sử đơn đặt vẫn được giữ trong SQL Server.`)) return;
+    const msg = tx(
+      `Ngừng kinh doanh tour "${tour.title}"? Tour và lịch sử đơn đặt vẫn được giữ trong SQL Server.`,
+      `Deactivate tour "${tour.title}"? Tour data and booking history will remain preserved in SQL Server.`
+    );
+    if (!window.confirm(msg)) return;
     setTourActionError('');
     try {
       await onDeleteTour(tour);
     } catch (error) {
-      setTourActionError(error.message || 'Không thể ngừng kinh doanh tour.');
+      setTourActionError(error.message || tx('Không thể ngừng kinh doanh tour.', 'Unable to deactivate tour.'));
     }
   };
 
@@ -605,23 +636,23 @@ export function AdminDashboard({
   const getStatusBadge = (status) => {
     switch (status) {
       case 'CONFIRMED':
-        return { label: 'Đã xác nhận', colorClass: 'badge-confirmed', dotColor: '#10b981' };
+        return { label: tx('Đã xác nhận', 'Confirmed'), colorClass: 'badge-confirmed', dotColor: '#10b981' };
       case 'PAID':
-        return { label: 'Đã thanh toán', colorClass: 'badge-paid', dotColor: '#0ea5e9' };
+        return { label: tx('Đã thanh toán', 'Paid'), colorClass: 'badge-paid', dotColor: '#0ea5e9' };
       case 'IN_TOUR':
-        return { label: 'Đang đi tour', colorClass: 'badge-intour', dotColor: '#3b82f6' };
+        return { label: tx('Đang đi tour', 'In Tour'), colorClass: 'badge-intour', dotColor: '#3b82f6' };
       case 'COMPLETED':
-        return { label: 'Hoàn thành', colorClass: 'badge-completed', dotColor: '#8b5cf6' };
+        return { label: tx('Hoàn thành', 'Completed'), colorClass: 'badge-completed', dotColor: '#8b5cf6' };
       case 'CANCELLED':
-        return { label: 'Đã hủy vé', colorClass: 'badge-cancelled', dotColor: '#f43f5e' };
+        return { label: tx('Đã hủy vé', 'Cancelled'), colorClass: 'badge-cancelled', dotColor: '#f43f5e' };
       case 'EXPIRED':
       case 'PAYMENT_FAILED':
-        return { label: 'Quá hạn TT', colorClass: 'badge-cancelled', dotColor: '#64748b' };
+        return { label: tx('Quá hạn TT', 'Expired'), colorClass: 'badge-cancelled', dotColor: '#64748b' };
       case 'REFUNDED':
-        return { label: 'Đã hoàn tiền', colorClass: 'badge-refunded', dotColor: '#f59e0b' };
+        return { label: tx('Đã hoàn tiền', 'Refunded'), colorClass: 'badge-refunded', dotColor: '#f59e0b' };
       case 'PENDING_PAYMENT':
       default:
-        return { label: 'Chờ thanh toán', colorClass: 'badge-pending', dotColor: '#eab308' };
+        return { label: tx('Chờ thanh toán', 'Pending Payment'), colorClass: 'badge-pending', dotColor: '#eab308' };
     }
   };
 
@@ -645,11 +676,11 @@ export function AdminDashboard({
         );
         setOpsBanner({ type: 'success', text: data.message });
       } else {
-        setOpsBanner({ type: 'error', text: data.message || 'Không có quyền kiểm duyệt đánh giá' });
+        setOpsBanner({ type: 'error', text: data.message || tx('Không có quyền kiểm duyệt đánh giá', 'Not authorized to moderate reviews') });
       }
     } catch (err) {
       console.error('[handleToggleReviewVisibility] Lỗi:', err);
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi kiểm duyệt đánh giá.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi kiểm duyệt đánh giá.', 'Connection error while moderating review.') });
     }
   };
 
@@ -689,13 +720,13 @@ export function AdminDashboard({
           )
         );
         setReplyingReview(null);
-        setOpsBanner({ type: 'success', text: data.message || 'Đã gửi phản hồi chính thức thành công!' });
+        setOpsBanner({ type: 'success', text: data.message || tx('Đã gửi phản hồi chính thức thành công!', 'Official reply posted successfully!') });
       } else {
-        setOpsBanner({ type: 'error', text: data.message || 'Không thể gửi phản hồi.' });
+        setOpsBanner({ type: 'error', text: data.message || tx('Không thể gửi phản hồi.', 'Unable to post reply.') });
       }
     } catch (err) {
       console.error('[handleSubmitReply] Lỗi:', err);
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi gửi phản hồi.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi gửi phản hồi.', 'Connection error while posting reply.') });
     } finally {
       setIsSubmittingReply(false);
     }
@@ -736,10 +767,10 @@ export function AdminDashboard({
         });
         await loadDataFromSql(false);
       } else {
-        setOpsBanner({ type: 'error', text: json.message || 'Không thể tạo mã khuyến mãi' });
+        setOpsBanner({ type: 'error', text: json.message || tx('Không thể tạo mã khuyến mãi', 'Unable to create coupon') });
       }
     } catch {
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi tạo mã giảm giá.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi tạo mã giảm giá.', 'Connection error while creating coupon.') });
     } finally {
       setCouponSubmitting(false);
     }
@@ -759,13 +790,13 @@ export function AdminDashboard({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        setOpsBanner({ type: 'success', text: `Đã ${!coupon.isActive ? 'kích hoạt' : 'tạm dừng'} mã ${coupon.code}` });
+        setOpsBanner({ type: 'success', text: tx(`Đã ${!coupon.isActive ? 'kích hoạt' : 'tạm dừng'} mã ${coupon.code}`, `Coupon ${coupon.code} ${!coupon.isActive ? 'activated' : 'paused'}`) });
         await loadDataFromSql(false);
       } else {
-        setOpsBanner({ type: 'error', text: json.message || 'Không thể cập nhật mã giảm giá' });
+        setOpsBanner({ type: 'error', text: json.message || tx('Không thể cập nhật mã giảm giá', 'Unable to update coupon') });
       }
     } catch {
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi cập nhật coupon.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi cập nhật coupon.', 'Connection error while updating coupon.') });
     }
   };
 
@@ -791,10 +822,10 @@ export function AdminDashboard({
         setOpsBanner({ type: 'success', text: json.message });
         if (onRefreshTours) await onRefreshTours();
       } else {
-        setOpsBanner({ type: 'error', text: json.message || 'Không thể cập nhật suất đặt lịch trình.' });
+        setOpsBanner({ type: 'error', text: json.message || tx('Không thể cập nhật suất đặt lịch trình.', 'Unable to update schedule capacity.') });
       }
     } catch {
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi cập nhật lịch khởi hành.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi cập nhật lịch khởi hành.', 'Connection error while updating schedule.') });
     } finally {
       setUpdatingScheduleId('');
     }
@@ -803,7 +834,7 @@ export function AdminDashboard({
   // Xóa toàn bộ Cache (Flush Cache - Chỉ dành cho Super Admin)
   const handleFlushCache = async () => {
     if (!isTourAdmin) {
-      setOpsBanner({ type: 'error', text: 'Truy cập trái quyền: Chỉ Super Admin mới có quyền xóa Cache hệ thống!' });
+      setOpsBanner({ type: 'error', text: tx('Truy cập trái quyền: Chỉ Super Admin mới có quyền xóa Cache hệ thống!', 'Unauthorized: Only Super Admin can flush system cache!') });
       return;
     }
     const token = localStorage.getItem('twm_token') || '';
@@ -814,17 +845,17 @@ export function AdminDashboard({
       });
       const json = await res.json();
       if (!res.ok) {
-        setOpsBanner({ type: 'error', text: json.message || 'Không có quyền xóa Cache' });
+        setOpsBanner({ type: 'error', text: json.message || tx('Không có quyền xóa Cache', 'Unauthorized to flush cache') });
         return;
       }
       const statsRes = await fetch('/api/cache/stats', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       }).then((r) => r.json());
       if (statsRes.success) setCacheStats(statsRes.data);
-      setOpsBanner({ type: 'success', text: 'Đã dọn dẹp toàn bộ bộ nhớ đệm (Flush Cache) thành công!' });
+      setOpsBanner({ type: 'success', text: tx('Đã dọn dẹp toàn bộ bộ nhớ đệm (Flush Cache) thành công!', 'System cache flushed successfully!') });
     } catch (err) {
       console.error('[handleFlushCache] Lỗi:', err);
-      setOpsBanner({ type: 'error', text: 'Lỗi kết nối khi xóa bộ nhớ đệm.' });
+      setOpsBanner({ type: 'error', text: tx('Lỗi kết nối khi xóa bộ nhớ đệm.', 'Connection error while flushing cache.') });
     }
   };
 
@@ -867,8 +898,8 @@ export function AdminDashboard({
           <div className="admin-modal-card glass-panel animate-scale-up" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div>
-                <span className="admin-modal-kicker">Chi Tiết Đơn Đặt Tour SQL Server</span>
-                <h3 className="admin-modal-title">Mã Đơn: {selectedBookingDetail.bookingCode}</h3>
+                <span className="admin-modal-kicker">{tx('Chi Tiết Đơn Đặt Tour SQL Server', 'SQL Server Booking Details')}</span>
+                <h3 className="admin-modal-title">{tx('Mã Đơn:', 'Booking Code:')} {selectedBookingDetail.bookingCode}</h3>
               </div>
               <button className="admin-modal-close" onClick={() => setSelectedBookingDetail(null)}>
                 <X size={20} />
@@ -878,11 +909,11 @@ export function AdminDashboard({
             <div className="admin-modal-body">
               <div className="admin-detail-grid">
                 <div className="detail-item">
-                  <span className="detail-label">Khách Hàng:</span>
+                  <span className="detail-label">{tx('Khách Hàng:', 'Customer:')}</span>
                   <strong>{selectedBookingDetail.contactName}</strong>
                 </div>
                 <div className="detail-item">
-                  <span className="detail-label">Số Điện Thoại:</span>
+                  <span className="detail-label">{tx('Số Điện Thoại:', 'Phone Number:')}</span>
                   <strong>{selectedBookingDetail.contactPhone}</strong>
                 </div>
                 <div className="detail-item">
@@ -890,7 +921,7 @@ export function AdminDashboard({
                   <span>{selectedBookingDetail.contactEmail}</span>
                 </div>
                 <div className="detail-item">
-                  <span className="detail-label">Phương Thức:</span>
+                  <span className="detail-label">{tx('Phương Thức:', 'Payment Method:')}</span>
                   <span className="badge badge-emerald">{selectedBookingDetail.paymentMethod || 'VNPAY'}</span>
                 </div>
               </div>
@@ -898,30 +929,32 @@ export function AdminDashboard({
               <div className="admin-detail-tour-box">
                 <h4>{selectedBookingDetail.tourTitle}</h4>
                 <div className="tour-box-meta">
-                  <span>Khởi hành: <strong>{selectedBookingDetail.departureDate}</strong></span>
+                  <span>{tx('Khởi hành:', 'Departure:')} <strong>{selectedBookingDetail.departureDate}</strong></span>
                   {selectedBookingDetail.returnDate && (
-                    <span>Ngày về: <strong>{selectedBookingDetail.returnDate}</strong></span>
+                    <span>{tx('Ngày về:', 'Return:')} <strong>{selectedBookingDetail.returnDate}</strong></span>
                   )}
-                  <span>Số lượng: <strong>{selectedBookingDetail.totalPassengers} hành khách</strong> ({selectedBookingDetail.numAdults} người lớn, {selectedBookingDetail.numChildren} trẻ em)</span>
+                  <span>
+                    {tx('Số lượng:', 'Guests:')} <strong>{selectedBookingDetail.totalPassengers} {tx('hành khách', 'passengers')}</strong> ({selectedBookingDetail.numAdults} {tx('người lớn', 'adults')}, {selectedBookingDetail.numChildren} {tx('trẻ em', 'children')})
+                  </span>
                 </div>
               </div>
 
               <div className="admin-detail-summary-row">
                 <div>
-                  <span className="detail-label">Mã vé điện tử (QR Ticket Code):</span>
+                  <span className="detail-label">{tx('Mã vé điện tử (QR Ticket Code):', 'E-Ticket Code (QR Ticket):')}</span>
                   <div className="qr-token-pill">
                     <code>{selectedBookingDetail.qrCodeToken || `QR-${selectedBookingDetail.bookingCode}`}</code>
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="detail-label">Tổng tiền thực thanh toán:</span>
-                  <h3 className="text-emerald font-bold">{Number(selectedBookingDetail.finalAmount).toLocaleString('vi-VN')} đ</h3>
+                  <span className="detail-label">{tx('Tổng tiền thực thanh toán:', 'Total Paid Amount:')}</span>
+                  <h3 className="text-emerald font-bold">{formatPrice(selectedBookingDetail.finalAmount)}</h3>
                 </div>
               </div>
 
               {selectedBookingDetail.specialNotes && (
                 <div className="admin-detail-notes">
-                  <span className="detail-label">Ghi chú đặc biệt:</span>
+                  <span className="detail-label">{tx('Ghi chú đặc biệt:', 'Special Notes:')}</span>
                   <p>{selectedBookingDetail.specialNotes}</p>
                 </div>
               )}
@@ -929,20 +962,20 @@ export function AdminDashboard({
 
             <div className="admin-modal-footer">
               <div className="status-selector-inline">
-                <span className="detail-label mr-2">Trạng thái:</span>
+                <span className="detail-label mr-2">{tx('Trạng thái:', 'Status:')}</span>
                 <select
                   className={`status-select status-${selectedBookingDetail.status?.toLowerCase()}`}
                   value={selectedBookingDetail.status}
                   onChange={(e) => handleStatusChange(selectedBookingDetail.id, e.target.value)}
                 >
-                  <option value="PENDING_PAYMENT">Chờ thanh toán</option>
-                  <option value="PAID">Đã thanh toán</option>
-                  <option value="CONFIRMED">Đã xác nhận</option>
-                  <option value="IN_TOUR">Đang đi tour</option>
-                  <option value="COMPLETED">Hoàn thành</option>
-                  <option value="CANCELLED">Hủy vé</option>
-                  <option value="EXPIRED">Quá hạn TT</option>
-                  <option value="REFUNDED">Đã hoàn tiền</option>
+                  <option value="PENDING_PAYMENT">{tx('Chờ thanh toán', 'Pending Payment')}</option>
+                  <option value="PAID">{tx('Đã thanh toán', 'Paid')}</option>
+                  <option value="CONFIRMED">{tx('Đã xác nhận', 'Confirmed')}</option>
+                  <option value="IN_TOUR">{tx('Đang đi tour', 'In Tour')}</option>
+                  <option value="COMPLETED">{tx('Hoàn thành', 'Completed')}</option>
+                  <option value="CANCELLED">{tx('Hủy vé', 'Cancelled')}</option>
+                  <option value="EXPIRED">{tx('Quá hạn TT', 'Expired')}</option>
+                  <option value="REFUNDED">{tx('Đã hoàn tiền', 'Refunded')}</option>
                 </select>
               </div>
 
@@ -953,10 +986,10 @@ export function AdminDashboard({
                   onClick={() => handlePrintEInvoice(selectedBookingDetail)}
                 >
                   <Printer size={14} />
-                  <span>In Hóa đơn (PDF)</span>
+                  <span>{tx('In Hóa đơn (PDF)', 'Print Invoice (PDF)')}</span>
                 </button>
                 <button className="btn btn-primary btn-sm" onClick={() => setSelectedBookingDetail(null)}>
-                  Đóng
+                  {tx('Đóng', 'Close')}
                 </button>
               </div>
             </div>
@@ -974,9 +1007,12 @@ export function AdminDashboard({
             </span>
             <span className="admin-version-tag">Travel With Me Enterprise v2.6</span>
           </div>
-          <h2 className="admin-page-title">Hệ Thống Quản Trị Doanh Nghiệp (Admin Portal)</h2>
+          <h2 className="admin-page-title">{tx('Hệ Thống Quản Trị Doanh Nghiệp (Admin Portal)', 'Enterprise Operations Console (Admin Portal)')}</h2>
           <p className="admin-page-sub">
-            Trung tâm điều phối booking, phân tích tăng trưởng doanh thu & quản lý suất đặt liên kết trực tiếp database
+            {tx(
+              'Trung tâm điều phối booking, phân tích tăng trưởng doanh thu & quản lý suất đặt liên kết trực tiếp database',
+              'Central hub for booking orchestration, revenue analytics & real-time SQL Server inventory management'
+            )}
           </p>
         </div>
 
@@ -985,36 +1021,36 @@ export function AdminDashboard({
             className="btn btn-outline btn-sm"
             onClick={handleSweepExpired}
             disabled={sweepingExpired}
-            title="Quét đơn chờ thanh toán quá 15 phút và thu hồi chỗ trống"
+            title={tx('Quét đơn chờ thanh toán quá 15 phút và thu hồi chỗ trống', 'Sweep bookings overdue >15 min and release locked slots')}
           >
             <TimerReset size={15} />
-            <span>{sweepingExpired ? 'Đang quét...' : 'Thu hồi quá hạn 15p'}</span>
+            <span>{sweepingExpired ? tx('Đang quét...', 'Sweeping...') : tx('Thu hồi quá hạn 15p', 'Sweep Expired (15m)')}</span>
           </button>
 
           <button
             className={`btn btn-outline btn-sm admin-refresh-btn ${isRefreshing ? 'is-spinning' : ''}`}
             onClick={() => loadDataFromSql(true)}
-            title="Đồng bộ dữ liệu tức thì từ SQL Server"
+            title={tx('Đồng bộ dữ liệu tức thì từ SQL Server', 'Sync live data from SQL Server')}
           >
             <RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} />
-            <span>{isRefreshing ? 'Đang đồng bộ...' : 'Đồng bộ tức thì'}</span>
+            <span>{isRefreshing ? tx('Đang đồng bộ...', 'Syncing...') : tx('Đồng bộ tức thì', 'Live Sync')}</span>
           </button>
 
           <button className="btn btn-outline btn-sm" onClick={handleExportManifestCSV}>
             <FileSpreadsheet size={15} />
-            <span>Manifest Đoàn (CSV)</span>
+            <span>{tx('Manifest Đoàn (CSV)', 'Group Manifest (CSV)')}</span>
           </button>
 
           {isTourAdmin && (
             <button className="btn btn-outline btn-sm" onClick={handleExportFinancialCSV}>
               <Download size={15} />
-              <span>Báo cáo VietQR</span>
+              <span>{tx('Báo cáo VietQR', 'VietQR Report')}</span>
             </button>
           )}
 
           <button className="btn btn-primary btn-sm admin-export-btn" onClick={handleExportCSV}>
             <Download size={15} />
-            <span>Xuất CSV Đơn</span>
+            <span>{tx('Xuất CSV Đơn', 'Export Bookings CSV')}</span>
           </button>
         </div>
       </div>
@@ -1061,7 +1097,14 @@ export function AdminDashboard({
             lineHeight: 1.55
           }}
         >
-          <strong>💼 Chế độ Nhân viên Vận hành (STAFF - Phân quyền RBAC 2.2):</strong> Bạn được cấp quyền theo dõi, xử lý trạng thái đơn đặt tour, kiểm soát suất đặt (Inventory), xuất danh sách đoàn CSV và phản hồi khách hàng. Các chức năng <em>Quản lý Tour, Báo cáo Doanh thu tổng thể, Xóa Cache hệ thống và Thay đổi Vai trò tài khoản</em> chỉ dành riêng cho <strong>Super Admin</strong>.
+          <strong>💼 {tx('Chế độ Nhân viên Vận hành (STAFF - Phân quyền RBAC):', 'Operations Staff Mode (STAFF - RBAC):')}</strong>{' '}
+          {tx(
+            'Bạn được cấp quyền theo dõi, xử lý trạng thái đơn đặt tour, kiểm soát suất đặt (Inventory), xuất danh sách đoàn CSV và phản hồi khách hàng. Các chức năng ',
+            'You are authorized to monitor and update booking statuses, check inventory slots, export CSV manifests, and reply to travelers. '
+          )}
+          <em>{tx('Quản lý Tour, Báo cáo Doanh thu tổng thể, Xóa Cache hệ thống và Thay đổi Vai trò tài khoản', 'Tour CRUD, Revenue Overview, Cache Flush, and Role Assignment')}</em>{' '}
+          {tx('chỉ dành riêng cho ', 'are restricted exclusively to ')}
+          <strong>Super Admin</strong>.
         </div>
       )}
 
@@ -1084,10 +1127,13 @@ export function AdminDashboard({
             </div>
 
             <div className="bento-card-body">
-              <span className="bento-label">Tổng doanh thu thực nhận</span>
-              <h3 className="bento-val-hero">{totalRevenue.toLocaleString('vi-VN')} đ</h3>
+              <span className="bento-label">{tx('Tổng doanh thu thực nhận', 'Total Net Revenue')}</span>
+              <h3 className="bento-val-hero">{formatPrice(totalRevenue)}</h3>
               <p className="bento-desc text-slate-300">
-                Ghi nhận từ {effectiveBookings.filter(b => ['CONFIRMED', 'PAID', 'COMPLETED', 'IN_TOUR'].includes(b.status)).length} đơn hàng đã hoàn tất thanh toán
+                {tx(
+                  `Ghi nhận từ ${effectiveBookings.filter(b => ['CONFIRMED', 'PAID', 'COMPLETED', 'IN_TOUR'].includes(b.status)).length} đơn hàng đã hoàn tất thanh toán`,
+                  `Recorded from ${effectiveBookings.filter(b => ['CONFIRMED', 'PAID', 'COMPLETED', 'IN_TOUR'].includes(b.status)).length} paid & confirmed bookings`
+                )}
               </p>
             </div>
           </div>
@@ -1103,8 +1149,8 @@ export function AdminDashboard({
           </div>
 
           <div className="bento-card-body">
-            <span className="bento-label">Tổng số đơn đặt tour</span>
-            <h3 className="bento-val">{totalBookings} đơn</h3>
+            <span className="bento-label">{tx('Tổng số đơn đặt tour', 'Total Tour Bookings')}</span>
+            <h3 className="bento-val">{totalBookings} {tx('đơn', 'orders')}</h3>
             <div className="bento-progress-meter">
               <div
                 className="meter-fill bg-primary-600"
@@ -1112,7 +1158,10 @@ export function AdminDashboard({
               ></div>
             </div>
             <span className="bento-subtext text-primary-700">
-              {completedCount} chuyến đi đã hoàn thành ({totalBookings > 0 ? Math.round((completedCount / totalBookings) * 100) : 0}%)
+              {tx(
+                `${completedCount} chuyến đi đã hoàn thành (${totalBookings > 0 ? Math.round((completedCount / totalBookings) * 100) : 0}%)`,
+                `${completedCount} trips completed (${totalBookings > 0 ? Math.round((completedCount / totalBookings) * 100) : 0}%)`
+              )}
             </span>
           </div>
         </div>
@@ -1123,11 +1172,11 @@ export function AdminDashboard({
             <div className="bento-icon-box bg-amber-subtle">
               <AlertTriangle size={22} className="text-amber" />
             </div>
-            <span className="badge badge-emerald">Chỉ số an toàn</span>
+            <span className="badge badge-emerald">{tx('Chỉ số an toàn', 'Healthy Index')}</span>
           </div>
 
           <div className="bento-card-body">
-            <span className="bento-label">Tỷ lệ hủy tour / Hoàn tiền</span>
+            <span className="bento-label">{tx('Tỷ lệ hủy tour / Hoàn tiền', 'Cancellation / Refund Rate')}</span>
             <h3 className="bento-val">{cancellationRate}%</h3>
             <div className="bento-progress-meter">
               <div
@@ -1136,7 +1185,10 @@ export function AdminDashboard({
               ></div>
             </div>
             <span className="bento-subtext text-amber">
-              {cancelledCount} đơn đã xử lý hoàn phí theo chính sách
+              {tx(
+                `${cancelledCount} đơn đã xử lý hoàn phí theo chính sách`,
+                `${cancelledCount} booking(s) refunded per policy`
+              )}
             </span>
           </div>
         </div>
@@ -1147,53 +1199,68 @@ export function AdminDashboard({
             <div className="bento-icon-box bg-emerald-subtle">
               <ShieldCheck size={22} className="text-emerald" />
             </div>
-            <span className="badge badge-emerald">100% Khả dụng</span>
+            <span className="badge badge-emerald">{tx('100% Khả dụng', '100% Active')}</span>
           </div>
 
           <div className="bento-card-body">
-            <span className="bento-label">Tour đang kinh doanh</span>
-            <h3 className="bento-val">{activeTourCount} tour</h3>
+            <span className="bento-label">{tx('Tour đang kinh doanh', 'Active Catalog Tours')}</span>
+            <h3 className="bento-val">{activeTourCount} {tx('tour', 'tours')}</h3>
             <div className="bento-progress-meter">
               <div className="meter-fill bg-emerald" style={{ width: '100%' }}></div>
             </div>
             <span className="bento-subtext text-emerald">
-              Chỗ trống được kiểm soát realtime chống overbooking
+              {tx(
+                'Chỗ trống được kiểm soát realtime chống overbooking',
+                'Real-time inventory slot locks prevent overbooking'
+              )}
             </span>
           </div>
         </div>
       </div>
 
-      {/* 6-MONTH REVENUE GROWTH CHART (PREMIUM INTERACTIVE DUAL-TONE PILLARS) */}
+      {/* REVENUE GROWTH CHART (PREMIUM INTERACTIVE DUAL-TONE PILLARS) */}
       <div className="admin-growth-chart-card glass-panel">
         <div className="chart-card-header">
           <div>
             <div className="chart-badge-title-row">
               <BarChart3 size={18} className="text-primary-600" />
-              <h4>Biểu đồ tăng trưởng doanh thu 6 tháng gần nhất</h4>
+              <h4>
+                {tx(
+                  `Biểu đồ tăng trưởng doanh thu ${computedChart.length} tháng gần nhất`,
+                  `${computedChart.length}-Month Revenue Growth Chart`
+                )}
+              </h4>
             </div>
             <p className="chart-sub-period">
-              Dữ liệu từ Tháng 5/2026 đến Tháng 10/2026 (Đồng bộ trực tiếp từ SQL Server)
+              {computedChart.length >= 2
+                ? tx(
+                    `Dữ liệu từ ${computedChart[0].month} đến ${computedChart[computedChart.length - 1].month} (Đồng bộ trực tiếp từ SQL Server)`,
+                    `Data from ${computedChart[0].month} to ${computedChart[computedChart.length - 1].month} (Real-time SQL Server Sync)`
+                  )
+                : tx('Dữ liệu đồng bộ trực tiếp từ SQL Server', 'Real-time SQL Server Sync')}
             </p>
           </div>
 
           <div className="chart-header-summary">
             <div className="chart-stat-pill">
-              <span className="stat-pill-label">Tổng 6 tháng:</span>
+              <span className="stat-pill-label">
+                {tx(`Tổng ${computedChart.length} tháng:`, `${computedChart.length}-Month Total:`)}
+              </span>
               <strong className="stat-pill-val">
-                {(computedChart.reduce((sum, item) => sum + (Number(item.revenue) || 0), 0) / 1000000).toFixed(1)} triệu đ
+                {formatPrice(computedChart.reduce((sum, item) => sum + (Number(item.revenue) || 0), 0))}
               </strong>
             </div>
-            <span className="badge badge-emerald pulse-badge">CẬP NHẬT THEO THỜI GIAN THỰC</span>
+            <span className="badge badge-emerald pulse-badge">{tx('CẬP NHẬT THEO THỜI GIAN THỰC', 'REAL-TIME UPDATED')}</span>
           </div>
         </div>
 
         <div className="chart-bars-viewport">
           {/* Subtle horizontal background guide lines */}
           <div className="chart-grid-guides">
-            <div className="guide-line"><span>120 tr</span></div>
-            <div className="guide-line"><span>80 tr</span></div>
-            <div className="guide-line"><span>40 tr</span></div>
-            <div className="guide-line"><span>0 tr</span></div>
+            <div className="guide-line"><span>{tx('120 tr', '120M')}</span></div>
+            <div className="guide-line"><span>{tx('80 tr', '80M')}</span></div>
+            <div className="guide-line"><span>{tx('40 tr', '40M')}</span></div>
+            <div className="guide-line"><span>{tx('0 tr', '0M')}</span></div>
           </div>
 
           <div className="chart-columns-flex">
@@ -1211,7 +1278,7 @@ export function AdminDashboard({
                       {/* Floating Tooltip */}
                       <div className="pillar-tooltip-box">
                         <span className="tooltip-amount">{bar.label}</span>
-                        {isTopMonth && <span className="tooltip-badge">Kỷ Lục</span>}
+                        {isTopMonth && <span className="tooltip-badge">{tx('Kỷ Lục', 'Peak')}</span>}
                       </div>
                     </div>
                   </div>
@@ -1238,7 +1305,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('bookings')}
         >
           <ShoppingBag size={16} />
-          <span>Quản lý Đơn đặt tour</span>
+          <span>{tx('Quản lý Đơn đặt tour', 'Bookings Management')}</span>
           <span className="tab-counter-pill">{effectiveBookings.length}</span>
         </button>
 
@@ -1248,7 +1315,7 @@ export function AdminDashboard({
             onClick={() => setActiveTab('tours')}
           >
             <Compass size={16} />
-            <span>Quản lý Tour</span>
+            <span>{tx('Quản lý Tour', 'Tours Catalog')}</span>
             <span className="tab-counter-pill">{managedTours.length}</span>
           </button>
         )}
@@ -1258,7 +1325,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('inventory')}
         >
           <Activity size={16} />
-          <span>Kiểm soát Suất đặt (Inventory)</span>
+          <span>{tx('Kiểm soát Suất đặt (Inventory)', 'Slot Inventory Control')}</span>
         </button>
 
         {isTourAdmin && (
@@ -1267,7 +1334,7 @@ export function AdminDashboard({
             onClick={() => setActiveTab('coupons')}
           >
             <Tag size={16} />
-            <span>Khuyến mãi & Coupons</span>
+            <span>{tx('Khuyến mãi & Coupons', 'Promotions & Coupons')}</span>
             <span className="tab-counter-pill">{effectiveCoupons.length}</span>
           </button>
         )}
@@ -1277,7 +1344,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('reviews')}
         >
           <Star size={16} />
-          <span>Đánh giá & Kiểm duyệt</span>
+          <span>{tx('Đánh giá & Kiểm duyệt', 'Reviews & Moderation')}</span>
           <span className="tab-counter-pill">{adminReviews.length}</span>
         </button>
 
@@ -1286,7 +1353,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('payments')}
         >
           <CreditCard size={16} />
-          <span>Đối soát VietQR</span>
+          <span>{tx('Đối soát VietQR', 'VietQR Reconciliation')}</span>
           <span className="tab-counter-pill">{paymentTransactions.length}</span>
         </button>
 
@@ -1295,7 +1362,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('checkin')}
         >
           <QrCode size={16} />
-          <span>Soát vé QR</span>
+          <span>{tx('Soát vé QR', 'QR Check-in')}</span>
         </button>
 
         <button
@@ -1303,7 +1370,7 @@ export function AdminDashboard({
           onClick={() => setActiveTab('customTours')}
         >
           <Building2 size={16} />
-          <span>Tour Đoàn (B2B)</span>
+          <span>{tx('Tour Đoàn (B2B)', 'Group Tours (B2B)')}</span>
           <span className="tab-counter-pill">{customTourRequests.length}</span>
         </button>
 
@@ -1313,7 +1380,7 @@ export function AdminDashboard({
             onClick={() => setActiveTab('users')}
           >
             <Users size={16} />
-            <span>Tài khoản & RBAC / Audit</span>
+            <span>{tx('Tài khoản & RBAC / Audit', 'Users & RBAC / Audit')}</span>
             <span className="tab-counter-pill">{systemUsers.length}</span>
           </button>
         )}
@@ -1327,39 +1394,42 @@ export function AdminDashboard({
           </div>
           <div>
             <div className="cache-title-row">
-              <h4>Bộ Nhớ Đệm Tối Ưu Hiệu Năng (Caching Engine)</h4>
+              <h4>{tx('Bộ Nhớ Đệm Tối Ưu Hiệu Năng (Caching Engine)', 'Performance Caching Engine')}</h4>
               <span className="cache-badge-active">
                 <span className="status-pulse-dot"></span>
                 {cacheStats?.engine || 'Smart FastCache'} (ACTIVE)
               </span>
             </div>
             <p className="cache-desc">
-              Tối ưu truy vấn SQL Server, lưu cache tour hot và kết quả tìm kiếm với độ trễ phản hồi cực nhanh dưới 100ms
+              {tx(
+                'Tối ưu truy vấn SQL Server, lưu cache tour hot và kết quả tìm kiếm với độ trễ phản hồi cực nhanh dưới 100ms',
+                'Optimizes SQL Server queries, hot tours, and search results with sub-100ms response latency'
+              )}
             </p>
           </div>
         </div>
 
         <div className="cache-monitor-metrics">
           <div className="cache-metric-item">
-            <span className="metric-label">Độ trễ phản hồi</span>
+            <span className="metric-label">{tx('Độ trễ phản hồi', 'Response Latency')}</span>
             <span className="metric-val text-emerald-500">{cacheStats?.avgResponseTimeMs || '12.4ms'}</span>
           </div>
           <div className="cache-metric-item">
-            <span className="metric-label">Tỷ lệ trúng Cache</span>
+            <span className="metric-label">{tx('Tỷ lệ trúng Cache', 'Cache Hit Ratio')}</span>
             <span className="metric-val text-blue-500">{cacheStats?.hitRatio || '94.2%'}</span>
           </div>
           <div className="cache-metric-item">
-            <span className="metric-label">Số khóa lưu tạm</span>
+            <span className="metric-label">{tx('Số khóa lưu tạm', 'Cached Keys')}</span>
             <span className="metric-val">{cacheStats?.cachedKeysCount || '6'} keys</span>
           </div>
           {isTourAdmin && (
             <button
               className="btn btn-outline btn-sm btn-flush-cache"
               onClick={handleFlushCache}
-              title="Xóa toàn bộ cache để ép nạp lại dữ liệu tươi từ database (Chỉ Super Admin)"
+              title={tx('Xóa toàn bộ cache để ép nạp lại dữ liệu tươi từ database (Chỉ Super Admin)', 'Flush cache to force fresh load from database (Super Admin only)')}
             >
               <RefreshCw size={13} />
-              <span>Xóa Cache</span>
+              <span>{tx('Xóa Cache', 'Flush Cache')}</span>
             </button>
           )}
         </div>
@@ -1374,7 +1444,7 @@ export function AdminDashboard({
               <Search size={16} className="search-icon-muted" />
               <input
                 type="text"
-                placeholder="Tìm theo mã đơn (TWM-...), tên khách, SĐT, tên tour..."
+                placeholder={tx('Tìm theo mã đơn (TWM-...), tên khách, SĐT, tên tour...', 'Search booking code (TWM-...), customer, phone, tour...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -1392,14 +1462,14 @@ export function AdminDashboard({
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="admin-status-dropdown"
               >
-                <option value="all">Tất cả trạng thái ({localBookings.length})</option>
-                <option value="CONFIRMED">🟢 Đã xác nhận ({localBookings.filter(b => b.status === 'CONFIRMED').length})</option>
-                <option value="PAID">🔵 Đã thanh toán ({localBookings.filter(b => b.status === 'PAID').length})</option>
-                <option value="IN_TOUR">🚙 Đang đi tour ({localBookings.filter(b => b.status === 'IN_TOUR').length})</option>
-                <option value="COMPLETED">🟣 Đã hoàn thành ({localBookings.filter(b => b.status === 'COMPLETED').length})</option>
-                <option value="CANCELLED">🔴 Đã hủy vé ({localBookings.filter(b => b.status === 'CANCELLED').length})</option>
-                <option value="EXPIRED">⏳ Quá hạn TT ({localBookings.filter(b => b.status === 'EXPIRED').length})</option>
-                <option value="REFUNDED">🟠 Đã hoàn tiền ({localBookings.filter(b => b.status === 'REFUNDED').length})</option>
+                <option value="all">{tx('Tất cả trạng thái', 'All Statuses')} ({localBookings.length})</option>
+                <option value="CONFIRMED">🟢 {tx('Đã xác nhận', 'Confirmed')} ({localBookings.filter(b => b.status === 'CONFIRMED').length})</option>
+                <option value="PAID">🔵 {tx('Đã thanh toán', 'Paid')} ({localBookings.filter(b => b.status === 'PAID').length})</option>
+                <option value="IN_TOUR">🚙 {tx('Đang đi tour', 'In Tour')} ({localBookings.filter(b => b.status === 'IN_TOUR').length})</option>
+                <option value="COMPLETED">🟣 {tx('Đã hoàn thành', 'Completed')} ({localBookings.filter(b => b.status === 'COMPLETED').length})</option>
+                <option value="CANCELLED">🔴 {tx('Đã hủy vé', 'Cancelled')} ({localBookings.filter(b => b.status === 'CANCELLED').length})</option>
+                <option value="EXPIRED">⏳ {tx('Quá hạn TT', 'Expired')} ({localBookings.filter(b => b.status === 'EXPIRED').length})</option>
+                <option value="REFUNDED">🟠 {tx('Đã hoàn tiền', 'Refunded')} ({localBookings.filter(b => b.status === 'REFUNDED').length})</option>
               </select>
             </div>
           </div>
@@ -1410,31 +1480,31 @@ export function AdminDashboard({
               className={`quick-chip ${statusFilter === 'all' ? 'active' : ''}`}
               onClick={() => setStatusFilter('all')}
             >
-              Tất cả ({localBookings.length})
+              {tx('Tất cả', 'All')} ({localBookings.length})
             </button>
             <button
               className={`quick-chip chip-confirmed ${statusFilter === 'CONFIRMED' ? 'active' : ''}`}
               onClick={() => setStatusFilter('CONFIRMED')}
             >
-              Đã xác nhận ({localBookings.filter(b => b.status === 'CONFIRMED').length})
+              {tx('Đã xác nhận', 'Confirmed')} ({localBookings.filter(b => b.status === 'CONFIRMED').length})
             </button>
             <button
               className={`quick-chip chip-paid ${statusFilter === 'PAID' ? 'active' : ''}`}
               onClick={() => setStatusFilter('PAID')}
             >
-              Đã thanh toán ({localBookings.filter(b => b.status === 'PAID').length})
+              {tx('Đã thanh toán', 'Paid')} ({localBookings.filter(b => b.status === 'PAID').length})
             </button>
             <button
               className={`quick-chip chip-completed ${statusFilter === 'COMPLETED' ? 'active' : ''}`}
               onClick={() => setStatusFilter('COMPLETED')}
             >
-              Hoàn thành ({localBookings.filter(b => b.status === 'COMPLETED').length})
+              {tx('Hoàn thành', 'Completed')} ({localBookings.filter(b => b.status === 'COMPLETED').length})
             </button>
             <button
               className={`quick-chip chip-cancelled ${statusFilter === 'CANCELLED' ? 'active' : ''}`}
               onClick={() => setStatusFilter('CANCELLED')}
             >
-              Đã hủy ({localBookings.filter(b => b.status === 'CANCELLED').length})
+              {tx('Đã hủy', 'Cancelled')} ({localBookings.filter(b => b.status === 'CANCELLED').length})
             </button>
           </div>
 
@@ -1443,14 +1513,14 @@ export function AdminDashboard({
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Mã Đơn</th>
-                  <th>Khách Hàng</th>
-                  <th>Tour Du Lịch</th>
-                  <th>Ngày Đi</th>
-                  <th>Số Khách</th>
-                  <th>Tổng Tiền</th>
-                  <th>Trạng Thái Đơn</th>
-                  <th className="text-center">Thao Tác</th>
+                  <th>{tx('Mã Đơn', 'Booking Code')}</th>
+                  <th>{tx('Khách Hàng', 'Customer')}</th>
+                  <th>{tx('Tour Du Lịch', 'Tour Package')}</th>
+                  <th>{tx('Ngày Đi', 'Departure')}</th>
+                  <th>{tx('Số Khách', 'Guests')}</th>
+                  <th>{tx('Tổng Tiền', 'Amount')}</th>
+                  <th>{tx('Trạng Thái Đơn', 'Status')}</th>
+                  <th className="text-center">{tx('Thao Tác', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1472,7 +1542,7 @@ export function AdminDashboard({
                           <span className="code-text font-mono font-bold">{b.bookingCode}</span>
                           <button
                             className="code-copy-btn"
-                            title="Sao chép mã đơn"
+                            title={tx('Sao chép mã đơn', 'Copy booking code')}
                             onClick={() => handleCopyCode(b.bookingCode)}
                           >
                             {isCopied ? <Check size={12} className="text-emerald" /> : <Copy size={12} />}
@@ -1512,14 +1582,14 @@ export function AdminDashboard({
                       <td>
                         <span className="passengers-pill">
                           <Users size={12} />
-                          {b.totalPassengers} người
+                          {b.totalPassengers} {tx('người', 'pax')}
                         </span>
                       </td>
 
                       {/* Total Amount */}
                       <td>
                         <strong className="amount-text text-emerald">
-                          {Number(b.finalAmount).toLocaleString('vi-VN')} đ
+                          {formatPrice(b.finalAmount)}
                         </strong>
                       </td>
 
@@ -1535,14 +1605,14 @@ export function AdminDashboard({
                             value={b.status}
                             onChange={(e) => handleStatusChange(b.id, e.target.value)}
                           >
-                            <option value="PENDING_PAYMENT">Chờ thanh toán</option>
-                            <option value="PAID">Đã thanh toán</option>
-                            <option value="CONFIRMED">Đã xác nhận</option>
-                            <option value="IN_TOUR">Đang đi tour</option>
-                            <option value="COMPLETED">Hoàn thành</option>
-                            <option value="CANCELLED">Hủy vé</option>
-                            <option value="EXPIRED">Quá hạn TT</option>
-                            <option value="REFUNDED">Đã hoàn tiền</option>
+                            <option value="PENDING_PAYMENT">{tx('Chờ thanh toán', 'Pending Payment')}</option>
+                            <option value="PAID">{tx('Đã thanh toán', 'Paid')}</option>
+                            <option value="CONFIRMED">{tx('Đã xác nhận', 'Confirmed')}</option>
+                            <option value="IN_TOUR">{tx('Đang đi tour', 'In Tour')}</option>
+                            <option value="COMPLETED">{tx('Hoàn thành', 'Completed')}</option>
+                            <option value="CANCELLED">{tx('Hủy vé', 'Cancelled')}</option>
+                            <option value="EXPIRED">{tx('Quá hạn TT', 'Expired')}</option>
+                            <option value="REFUNDED">{tx('Đã hoàn tiền', 'Refunded')}</option>
                           </select>
                         </div>
                       </td>
@@ -1554,7 +1624,7 @@ export function AdminDashboard({
                           onClick={() => setSelectedBookingDetail(b)}
                         >
                           <Eye size={13} />
-                          <span>Chi tiết</span>
+                          <span>{tx('Chi tiết', 'Details')}</span>
                         </button>
                       </td>
                     </tr>
@@ -1566,8 +1636,8 @@ export function AdminDashboard({
                     <td colSpan="8" className="admin-empty-table-state">
                       <div className="empty-state-box">
                         <ShoppingBag size={40} className="text-slate-300 mb-2" />
-                        <h4>Không tìm thấy đơn đặt tour nào</h4>
-                        <p>Thử điều chỉnh từ khóa tìm kiếm hoặc bỏ chọn bộ lọc trạng thái</p>
+                        <h4>{tx('Không tìm thấy đơn đặt tour nào', 'No matching bookings found')}</h4>
+                        <p>{tx('Thử điều chỉnh từ khóa tìm kiếm hoặc bỏ chọn bộ lọc trạng thái', 'Try adjusting search keywords or clearing the status filter')}</p>
                         <button
                           className="btn btn-outline btn-sm mt-3"
                           onClick={() => {
@@ -1575,7 +1645,7 @@ export function AdminDashboard({
                             setStatusFilter('all');
                           }}
                         >
-                          Xóa bộ lọc
+                          {tx('Xóa bộ lọc', 'Clear Filters')}
                         </button>
                       </div>
                     </td>
@@ -1592,8 +1662,8 @@ export function AdminDashboard({
         <div className="admin-content-card glass-panel">
           <div className="admin-tour-list-header">
             <div>
-              <h3>Danh Sách Tour Trong Microsoft SQL Server</h3>
-              <p>Quản lý các tour du lịch, điều chỉnh giá vé, album ảnh và lịch trình khởi hành</p>
+              <h3>{tx('Danh Sách Tour Trong Microsoft SQL Server', 'Tours Catalog in Microsoft SQL Server')}</h3>
+              <p>{tx('Quản lý các tour du lịch, điều chỉnh giá vé, album ảnh và lịch trình khởi hành', 'Manage tours, ticket pricing, photo galleries, and departure schedules')}</p>
             </div>
             <button
               className="btn btn-primary btn-sm"
@@ -1603,7 +1673,7 @@ export function AdminDashboard({
                 setShowTourForm(true);
               }}
             >
-              <Plus size={16} /> Thêm tour mới
+              <Plus size={16} /> {tx('Thêm tour mới', 'Add New Tour')}
             </button>
           </div>
 
@@ -1613,13 +1683,13 @@ export function AdminDashboard({
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Tour Du Lịch</th>
-                  <th>Danh Mục</th>
-                  <th>Điểm Đến</th>
-                  <th>Lịch Khởi Hành</th>
-                  <th>Giá Từ</th>
-                  <th>Trạng Thái</th>
-                  <th className="text-center">Thao Tác</th>
+                  <th>{tx('Tour Du Lịch', 'Tour Package')}</th>
+                  <th>{tx('Danh Mục', 'Category')}</th>
+                  <th>{tx('Điểm Đến', 'Destination')}</th>
+                  <th>{tx('Lịch Khởi Hành', 'Schedules')}</th>
+                  <th>{tx('Giá Từ', 'Starting Price')}</th>
+                  <th>{tx('Trạng Thái', 'Status')}</th>
+                  <th className="text-center">{tx('Thao Tác', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1633,13 +1703,13 @@ export function AdminDashboard({
                           <strong>{tour.title}</strong>
                         </div>
                       </td>
-                      <td>{tour.categoryName}</td>
+                      <td>{translateCategory(tour.categoryName)}</td>
                       <td>{tour.destinationCity}</td>
-                      <td>{tour.schedules.length} lịch</td>
-                      <td>{Number.isFinite(minPrice) ? `${minPrice.toLocaleString('vi-VN')} đ` : '—'}</td>
+                      <td>{tour.schedules.length} {tx('lịch', 'dates')}</td>
+                      <td>{Number.isFinite(minPrice) ? formatPrice(minPrice) : '—'}</td>
                       <td>
                         <span className={`admin-tour-status ${tour.isActive ? 'active' : 'inactive'}`}>
-                          {tour.isActive ? 'Đang mở bán' : 'Đã ngừng'}
+                          {tour.isActive ? tx('Đang mở bán', 'Active') : tx('Đã ngừng', 'Inactive')}
                         </span>
                       </td>
                       <td className="text-center">
@@ -1652,14 +1722,14 @@ export function AdminDashboard({
                               setShowTourForm(true);
                             }}
                           >
-                            <Pencil size={13} /> Sửa
+                            <Pencil size={13} /> {tx('Sửa', 'Edit')}
                           </button>
                           {tour.isActive && (
                             <button
                               className="btn btn-outline btn-xs admin-tour-delete"
                               onClick={() => handleDeleteTour(tour)}
                             >
-                              <Trash2 size={13} /> Ngừng
+                              <Trash2 size={13} /> {tx('Ngừng', 'Stop')}
                             </button>
                           )}
                         </div>
@@ -1670,7 +1740,7 @@ export function AdminDashboard({
                 {managedTours.length === 0 && (
                   <tr>
                     <td colSpan="7" className="admin-tour-empty">
-                      Chưa có tour nào được lưu. Chọn "Thêm tour mới" để khởi tạo dữ liệu vào SQL Server.
+                      {tx('Chưa có tour nào được lưu. Chọn "Thêm tour mới" để khởi tạo dữ liệu vào SQL Server.', 'No tours found. Click "Add New Tour" to create records in SQL Server.')}
                     </td>
                   </tr>
                 )}
@@ -1687,14 +1757,14 @@ export function AdminDashboard({
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Tên Tour</th>
-                  <th>Khởi Hành</th>
-                  <th>Ngày Về</th>
-                  <th>Chỗ Tối Đa</th>
-                  <th>Đã Đặt</th>
-                  <th>Còn Lại</th>
-                  <th>Tình Trạng</th>
-                  {isTourAdmin && <th>Điều chỉnh (SQL)</th>}
+                  <th>{tx('Tên Tour', 'Tour Name')}</th>
+                  <th>{tx('Khởi Hành', 'Departure')}</th>
+                  <th>{tx('Ngày Về', 'Return Date')}</th>
+                  <th>{tx('Chỗ Tối Đa', 'Max Capacity')}</th>
+                  <th>{tx('Đã Đặt', 'Booked')}</th>
+                  <th>{tx('Còn Lại', 'Available')}</th>
+                  <th>{tx('Tình Trạng', 'Status')}</th>
+                  {isTourAdmin && <th>{tx('Điều chỉnh (SQL)', 'Adjust (SQL)')}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1721,12 +1791,12 @@ export function AdminDashboard({
                               style={{ width: '72px', padding: '4px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 700 }}
                             />
                           ) : (
-                            `${s.maxCapacity} chỗ`
+                            `${s.maxCapacity} ${tx('chỗ', 'slots')}`
                           )}
                         </td>
                         <td>
                           <div className="slot-progress-cell">
-                            <span>{s.bookedSlots} chỗ ({percent}%)</span>
+                            <span>{s.bookedSlots} {tx('chỗ', 'slots')} ({percent}%)</span>
                             <div className="progress-bar">
                               <div
                                 className={`progress-fill ${percent >= 100 ? 'bg-rose' : percent >= 80 ? 'bg-amber' : 'bg-emerald'}`}
@@ -1737,16 +1807,16 @@ export function AdminDashboard({
                         </td>
                         <td>
                           <strong className={remaining <= 3 ? 'text-rose' : 'text-emerald'}>
-                            {Math.max(0, remaining)} chỗ
+                            {Math.max(0, remaining)} {tx('chỗ', 'slots')}
                           </strong>
                         </td>
                         <td>
                           {s.status === 'CANCELLED' ? (
-                            <span className="badge badge-rose">Tạm đóng</span>
+                            <span className="badge badge-rose">{tx('Tạm đóng', 'Paused')}</span>
                           ) : remaining <= 0 ? (
-                            <span className="badge badge-rose">Hết chỗ</span>
+                            <span className="badge badge-rose">{tx('Hết chỗ', 'Sold Out')}</span>
                           ) : (
-                            <span className="badge badge-emerald">Đang mở bán</span>
+                            <span className="badge badge-emerald">{tx('Đang mở bán', 'Available')}</span>
                           )}
                         </td>
                         {isTourAdmin && (
@@ -1759,7 +1829,7 @@ export function AdminDashboard({
                                   disabled={updatingScheduleId === s.id}
                                   onClick={() => handleUpdateSchedule(s, draftCap, undefined)}
                                 >
-                                  Lưu chỗ
+                                  {tx('Lưu chỗ', 'Save Slots')}
                                 </button>
                                 <button
                                   type="button"
@@ -1773,11 +1843,11 @@ export function AdminDashboard({
                                     )
                                   }
                                 >
-                                  {s.status === 'CANCELLED' ? 'Mở bán' : 'Tạm đóng'}
+                                  {s.status === 'CANCELLED' ? tx('Mở bán', 'Reopen') : tx('Tạm đóng', 'Pause')}
                                 </button>
                               </div>
                             ) : (
-                              <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Mặc định</span>
+                              <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>{tx('Mặc định', 'Default')}</span>
                             )}
                           </td>
                         )}
@@ -1798,11 +1868,11 @@ export function AdminDashboard({
             <form onSubmit={handleCreateCoupon} style={{ marginBottom: '22px', padding: '16px', background: '#f8fafc', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
               <h4 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Plus size={16} className="text-primary-600" />
-                Tạo Mã Giảm Giá Mới (Lưu vào dbo.coupons)
+                {tx('Tạo Mã Giảm Giá Mới (Lưu vào dbo.coupons)', 'Create New Coupon (Saved to dbo.coupons)')}
               </h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', alignItems: 'end' }}>
                 <div className="form-field" style={{ margin: 0 }}>
-                  <label>Mã Code *</label>
+                  <label>{tx('Mã Code *', 'Coupon Code *')}</label>
                   <input
                     type="text"
                     className="form-control"
@@ -1813,18 +1883,18 @@ export function AdminDashboard({
                   />
                 </div>
                 <div className="form-field" style={{ margin: 0 }}>
-                  <label>Loại giảm</label>
+                  <label>{tx('Loại giảm', 'Discount Type')}</label>
                   <select
                     className="form-control"
                     value={newCoupon.discountType}
                     onChange={(e) => setNewCoupon((p) => ({ ...p, discountType: e.target.value }))}
                   >
-                    <option value="PERCENTAGE">Phần trăm (%)</option>
-                    <option value="FIXED_AMOUNT">Số tiền cố định (đ)</option>
+                    <option value="PERCENTAGE">{tx('Phần trăm (%)', 'Percentage (%)')}</option>
+                    <option value="FIXED_AMOUNT">{tx('Số tiền cố định (đ)', 'Fixed Amount (VND)')}</option>
                   </select>
                 </div>
                 <div className="form-field" style={{ margin: 0 }}>
-                  <label>Giá trị giảm *</label>
+                  <label>{tx('Giá trị giảm *', 'Discount Value *')}</label>
                   <input
                     type="number"
                     className="form-control"
@@ -1835,7 +1905,7 @@ export function AdminDashboard({
                   />
                 </div>
                 <div className="form-field" style={{ margin: 0 }}>
-                  <label>Đơn tối thiểu (đ)</label>
+                  <label>{tx('Đơn tối thiểu (đ)', 'Min Order (VND)')}</label>
                   <input
                     type="number"
                     className="form-control"
@@ -1845,7 +1915,7 @@ export function AdminDashboard({
                   />
                 </div>
                 <div className="form-field" style={{ margin: 0 }}>
-                  <label>Hạn dùng</label>
+                  <label>{tx('Hạn dùng', 'Expiry Date')}</label>
                   <input
                     type="date"
                     className="form-control"
@@ -1855,7 +1925,7 @@ export function AdminDashboard({
                 </div>
                 <button type="submit" className="btn btn-primary btn-sm" disabled={couponSubmitting} style={{ height: '40px' }}>
                   <Plus size={15} />
-                  <span>{couponSubmitting ? 'Đang tạo...' : 'Thêm Mã'}</span>
+                  <span>{couponSubmitting ? tx('Đang tạo...', 'Creating...') : tx('Thêm Mã', 'Add Coupon')}</span>
                 </button>
               </div>
             </form>
@@ -1870,14 +1940,14 @@ export function AdminDashboard({
                     <span>{c.code}</span>
                   </div>
                   <span className={`badge ${c.isActive !== false ? 'badge-emerald' : 'badge-rose'}`}>
-                    {c.isActive !== false ? 'Đang bật' : 'Tạm tắt'}
+                    {c.isActive !== false ? tx('Đang bật', 'Active') : tx('Tạm tắt', 'Paused')}
                   </span>
                 </div>
                 <p className="coupon-desc">{c.description}</p>
                 <div className="coupon-meta">
-                  <span>Mức giảm: <strong>{c.discountType === 'PERCENTAGE' ? `${c.discountValue}%` : `${Number(c.discountValue || 0).toLocaleString('vi-VN')} đ`}</strong></span>
-                  <span>Đơn tối thiểu: <strong>{Number(c.minOrder || 0).toLocaleString('vi-VN')} đ</strong></span>
-                  <span>Đã dùng: <strong>{c.usedCount || 0}/{c.usageLimit || 200}</strong></span>
+                  <span>{tx('Mức giảm:', 'Discount:')} <strong>{c.discountType === 'PERCENTAGE' ? `${c.discountValue}%` : formatPrice(c.discountValue)}</strong></span>
+                  <span>{tx('Đơn tối thiểu:', 'Min order:')} <strong>{formatPrice(c.minOrder)}</strong></span>
+                  <span>{tx('Đã dùng:', 'Used:')} <strong>{c.usedCount || 0}/{c.usageLimit || 200}</strong></span>
                 </div>
                 {isTourAdmin && (
                   <button
@@ -1886,7 +1956,7 @@ export function AdminDashboard({
                     style={{ marginTop: '10px', width: '100%' }}
                     onClick={() => handleToggleCoupon(c)}
                   >
-                    {c.isActive !== false ? 'Tạm ngừng mã này' : 'Kích hoạt lại mã'}
+                    {c.isActive !== false ? tx('Tạm ngừng mã này', 'Pause Coupon') : tx('Kích hoạt lại mã', 'Activate Coupon')}
                   </button>
                 )}
               </div>
@@ -1901,32 +1971,32 @@ export function AdminDashboard({
           {/* Moderation KPI Stat Row */}
           <div className="moderation-stats-row">
             <div className="moderation-stat-card">
-              <span className="mod-stat-label">Tổng Đánh Giá</span>
+              <span className="mod-stat-label">{tx('Tổng Đánh Giá', 'Total Reviews')}</span>
               <h3 className="mod-stat-val">{adminReviews.length}</h3>
-              <span className="mod-stat-sub">Từ khách có đơn COMPLETED</span>
+              <span className="mod-stat-sub">{tx('Từ khách có đơn COMPLETED', 'Verified COMPLETED bookings')}</span>
             </div>
             <div className="moderation-stat-card">
-              <span className="mod-stat-label">Điểm Đánh Giá Trung Bình</span>
+              <span className="mod-stat-label">{tx('Điểm Đánh Giá Trung Bình', 'Average Rating')}</span>
               <h3 className="mod-stat-val text-amber-500">
                 {adminReviews.length > 0
                   ? (adminReviews.reduce((a, b) => a + Number(b.rating), 0) / adminReviews.length).toFixed(1)
                   : '5.0'} ★
               </h3>
-              <span className="mod-stat-sub">Mức độ hài lòng: 98%</span>
+              <span className="mod-stat-sub">{tx('Mức độ hài lòng: 98%', 'Satisfaction: 98%')}</span>
             </div>
             <div className="moderation-stat-card">
-              <span className="mod-stat-label">Đang Hiển Thị Công Khai</span>
+              <span className="mod-stat-label">{tx('Đang Hiển Thị Công Khai', 'Publicly Visible')}</span>
               <h3 className="mod-stat-val text-emerald-500">
                 {adminReviews.filter((r) => r.isVisible).length}
               </h3>
-              <span className="mod-stat-sub">Khách hàng nhìn thấy</span>
+              <span className="mod-stat-sub">{tx('Khách hàng nhìn thấy', 'Shown to travelers')}</span>
             </div>
             <div className="moderation-stat-card">
-              <span className="mod-stat-label">Đã Ẩn Kiểm Duyệt</span>
+              <span className="mod-stat-label">{tx('Đã Ẩn Kiểm Duyệt', 'Hidden (Moderated)')}</span>
               <h3 className="mod-stat-val text-rose-500">
                 {adminReviews.filter((r) => !r.isVisible).length}
               </h3>
-              <span className="mod-stat-sub">Tạm khóa hiển thị</span>
+              <span className="mod-stat-sub">{tx('Tạm khóa hiển thị', 'Temporarily hidden')}</span>
             </div>
           </div>
 
@@ -1936,7 +2006,7 @@ export function AdminDashboard({
               <Search size={16} className="search-icon-muted" />
               <input
                 type="text"
-                placeholder="Tìm đánh giá theo tên khách, nội dung, tour, mã đơn..."
+                placeholder={tx('Tìm đánh giá theo tên khách, nội dung, tour, mã đơn...', 'Search reviews by traveler, comment, tour, code...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -1948,19 +2018,19 @@ export function AdminDashboard({
                   className={`mod-chip ${reviewFilter === 'ALL' ? 'active' : ''}`}
                   onClick={() => setReviewFilter('ALL')}
                 >
-                  Tất cả trạng thái
+                  {tx('Tất cả trạng thái', 'All Statuses')}
                 </button>
                 <button
                   className={`mod-chip ${reviewFilter === 'VISIBLE' ? 'active' : ''}`}
                   onClick={() => setReviewFilter('VISIBLE')}
                 >
-                  Đang hiển thị
+                  {tx('Đang hiển thị', 'Visible')}
                 </button>
                 <button
                   className={`mod-chip ${reviewFilter === 'HIDDEN' ? 'active' : ''}`}
                   onClick={() => setReviewFilter('HIDDEN')}
                 >
-                  Đã ẩn
+                  {tx('Đã ẩn', 'Hidden')}
                 </button>
               </div>
 
@@ -1969,10 +2039,10 @@ export function AdminDashboard({
                 onChange={(e) => setStarFilter(e.target.value)}
                 className="mod-select-star"
               >
-                <option value="ALL">Tất cả số sao</option>
-                <option value="5">5 Sao (Tuyệt vời)</option>
-                <option value="4">4 Sao (Rất tốt)</option>
-                <option value="3">1 - 3 Sao (Cần hỗ trợ)</option>
+                <option value="ALL">{tx('Tất cả số sao', 'All Ratings')}</option>
+                <option value="5">{tx('5 Sao (Tuyệt vời)', '5 Stars (Excellent)')}</option>
+                <option value="4">{tx('4 Sao (Rất tốt)', '4 Stars (Very Good)')}</option>
+                <option value="3">{tx('1 - 3 Sao (Cần hỗ trợ)', '1 - 3 Stars (Needs Attention)')}</option>
               </select>
             </div>
           </div>
@@ -1982,8 +2052,8 @@ export function AdminDashboard({
             {filteredReviews.length === 0 ? (
               <div className="admin-empty-state">
                 <Star size={36} className="text-amber-400" />
-                <h4>Không tìm thấy đánh giá nào</h4>
-                <p>Thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm của bạn.</p>
+                <h4>{tx('Không tìm thấy đánh giá nào', 'No matching reviews found')}</h4>
+                <p>{tx('Thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm của bạn.', 'Try adjusting your filters or search keyword.')}</p>
               </div>
             ) : (
               filteredReviews.map((review) => (
@@ -2001,9 +2071,9 @@ export function AdminDashboard({
                       <div>
                         <div className="mod-author-name-row">
                           <span className="mod-author-name">{review.authorName}</span>
-                          <span className="verified-booking-badge" title="Chính sách minh bạch: Đã hoàn thành chuyến đi">
+                          <span className="verified-booking-badge" title={tx('Chính sách minh bạch: Đã hoàn thành chuyến đi', 'Verified Policy: Completed Trip')}>
                             <CheckCircle size={12} />
-                            Đơn đã hoàn thành: {review.bookingCode}
+                            {tx('Đơn đã hoàn thành:', 'Completed Booking:')} {review.bookingCode}
                           </span>
                         </div>
                         <span className="mod-review-tour-title">{review.tourTitle} · {review.date}</span>
@@ -2022,7 +2092,7 @@ export function AdminDashboard({
                         <span className="rating-score-num">({review.rating}/5)</span>
                       </div>
                       <span className={`mod-visibility-badge ${review.isVisible ? 'badge-visible' : 'badge-hidden'}`}>
-                        {review.isVisible ? 'Đang công khai' : 'Đã ẩn'}
+                        {review.isVisible ? tx('Đang công khai', 'Public') : tx('Đã ẩn', 'Hidden')}
                       </span>
                     </div>
                   </div>
@@ -2035,7 +2105,7 @@ export function AdminDashboard({
                     <div className="mod-review-photos-row">
                       {review.photos.map((img, idx) => (
                         <a key={idx} href={img} target="_blank" rel="noreferrer" className="mod-photo-thumb">
-                          <img src={img} alt="Ảnh thực tế chuyến đi" />
+                          <img src={img} alt={tx('Ảnh thực tế chuyến đi', 'Trip photo')} />
                         </a>
                       ))}
                     </div>
@@ -2046,7 +2116,7 @@ export function AdminDashboard({
                     <div className="mod-admin-reply-box">
                       <div className="admin-reply-header">
                         <CornerDownRight size={15} className="text-primary-600" />
-                        <span className="admin-reply-tag">Phản Hồi Chính Thức Từ Travel With Me</span>
+                        <span className="admin-reply-tag">{tx('Phản Hồi Chính Thức Từ Travel With Me', 'Official Response from Travel With Me')}</span>
                         <span className="admin-reply-date">{review.adminReplyAt}</span>
                       </div>
                       <p className="admin-reply-text">{review.adminReply}</p>
@@ -2062,12 +2132,12 @@ export function AdminDashboard({
                       {review.isVisible ? (
                         <>
                           <EyeOff size={14} />
-                          <span>Ẩn Đánh Giá</span>
+                          <span>{tx('Ẩn Đánh Giá', 'Hide Review')}</span>
                         </>
                       ) : (
                         <>
                           <Eye size={14} />
-                          <span>Hiển Thị Công Khai</span>
+                          <span>{tx('Hiển Thị Công Khai', 'Show Publicly')}</span>
                         </>
                       )}
                     </button>
@@ -2077,7 +2147,7 @@ export function AdminDashboard({
                       onClick={() => handleOpenReplyModal(review)}
                     >
                       <MessageSquare size={14} />
-                      <span>{review.adminReply ? 'Chỉnh Sửa Phản Hồi' : 'Gửi Phản Hồi Từ Admin'}</span>
+                      <span>{review.adminReply ? tx('Chỉnh Sửa Phản Hồi', 'Edit Reply') : tx('Gửi Phản Hồi Từ Admin', 'Reply as Admin')}</span>
                     </button>
                   </div>
                 </div>
@@ -2093,8 +2163,8 @@ export function AdminDashboard({
           <div className="modal-dialog admin-reply-dialog animate-scale-up" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h3>Phản Hồi Đánh Giá Khách Hàng</h3>
-                <p>Khách hàng: <strong>{replyingReview.authorName}</strong> · Đơn hàng: {replyingReview.bookingCode}</p>
+                <h3>{tx('Phản Hồi Đánh Giá Khách Hàng', 'Reply to Customer Review')}</h3>
+                <p>{tx('Khách hàng:', 'Customer:')} <strong>{replyingReview.authorName}</strong> · {tx('Đơn hàng:', 'Order:')} {replyingReview.bookingCode}</p>
               </div>
               <button className="btn-close-modal" onClick={() => setReplyingReview(null)}>
                 <X size={20} />
@@ -2103,16 +2173,16 @@ export function AdminDashboard({
 
             <form onSubmit={handleSubmitReply} className="admin-reply-form">
               <div className="customer-original-review-box">
-                <span className="review-box-label">Đánh giá của khách hàng ({replyingReview.rating}★):</span>
+                <span className="review-box-label">{tx(`Đánh giá của khách hàng (${replyingReview.rating}★):`, `Customer Review (${replyingReview.rating}★):`)}</span>
                 <p>"{replyingReview.comment}"</p>
               </div>
 
               <div className="form-field">
-                <label>Nội dung phản hồi chính thức từ Ban Quản Trị:</label>
+                <label>{tx('Nội dung phản hồi chính thức từ Ban Quản Trị:', 'Official Management Response:')}</label>
                 <textarea
                   className="form-control"
                   rows={4}
-                  placeholder="Kính chào quý khách, Travel With Me xin chân thành cảm ơn những chia sẻ quý báu..."
+                  placeholder={tx('Kính chào quý khách, Travel With Me xin chân thành cảm ơn những chia sẻ quý báu...', 'Thank you for traveling with Travel With Me...')}
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
                   required
@@ -2121,10 +2191,10 @@ export function AdminDashboard({
 
               <div className="modal-footer-actions">
                 <button type="button" className="btn btn-outline" onClick={() => setReplyingReview(null)}>
-                  Hủy Bỏ
+                  {tx('Hủy Bỏ', 'Cancel')}
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={isSubmittingReply}>
-                  {isSubmittingReply ? 'Đang gửi...' : 'Đăng Phản Hồi Lên Hệ Thống'}
+                  {isSubmittingReply ? tx('Đang gửi...', 'Sending...') : tx('Đăng Phản Hồi Lên Hệ Thống', 'Post Reply')}
                 </button>
               </div>
             </form>
@@ -2137,9 +2207,12 @@ export function AdminDashboard({
         <div className="admin-content-card glass-panel">
           <div className="admin-section-top">
             <div>
-              <h4>Quản Lý Tài Khoản & Phân Quyền Vai Trò Hệ Thống (RBAC - SQL Server dbo.users)</h4>
+              <h4>{tx('Quản Lý Tài Khoản & Phân Quyền Vai Trò Hệ Thống (RBAC - SQL Server dbo.users)', 'Account & Role-Based Access Control (RBAC - SQL Server dbo.users)')}</h4>
               <p className="text-slate-500 text-sm">
-                Chỉ tài khoản Super Admin mới có quyền nâng/hạ vai trò giữa Khách hàng (USER), Nhân viên vận hành (STAFF) và Quản trị viên (SUPER_ADMIN)
+                {tx(
+                  'Chỉ tài khoản Super Admin mới có quyền nâng/hạ vai trò cho các tài khoản khác (Admin không tự đổi vai trò chính mình)',
+                  'Only Super Admin may assign or modify roles for other accounts (Admins cannot change their own role)'
+                )}
               </p>
             </div>
           </div>
@@ -2166,20 +2239,27 @@ export function AdminDashboard({
               <thead>
                 <tr>
                   <th>ID</th>
-                  <th>Họ và Tên</th>
-                  <th>Email Đăng Nhập</th>
-                  <th>Vai Trò Hiện Tại</th>
-                  <th>Phân Quyền Nhanh (SQL Server)</th>
+                  <th>{tx('Họ và Tên', 'Full Name')}</th>
+                  <th>{tx('Email Đăng Nhập', 'Login Email')}</th>
+                  <th>{tx('Vai Trò Hiện Tại', 'Current Role')}</th>
+                  <th>{tx('Phân Quyền Tài Khoản Khác (SQL Server)', 'Assign Role (Other Accounts)')}</th>
                 </tr>
               </thead>
               <tbody>
-                {systemUsers.map((u) => (
-                  <tr key={u.userId}>
+                {systemUsers.map((u) => {
+                  const isSelfAdmin = String(u.userId) === String(currentAdminId);
+                  return (
+                  <tr key={u.userId} style={isSelfAdmin ? { background: 'rgba(139, 92, 246, 0.06)' } : undefined}>
                     <td>
                       <strong>#{u.userId}</strong>
                     </td>
                     <td>
-                      <strong>{u.fullName}</strong>
+                      <strong>{isEn && u.fullName === 'Quản Trị Viên Hệ Thống' ? 'System Administrator' : u.fullName}</strong>
+                      {isSelfAdmin && (
+                        <div style={{ fontSize: '0.72rem', color: '#6d28d9', fontWeight: 600 }}>
+                          {tx('Tài khoản Admin hiện tại', 'Signed-in Admin')}
+                        </div>
+                      )}
                     </td>
                     <td>{u.email}</td>
                     <td>
@@ -2196,18 +2276,39 @@ export function AdminDashboard({
                       </span>
                     </td>
                     <td>
-                      <select
-                        className="status-select"
-                        value={u.role}
-                        onChange={(e) => handleUpdateUserRole(u.userId, e.target.value)}
-                      >
-                        <option value="USER">USER (Khách hàng)</option>
-                        <option value="STAFF">STAFF (Nhân viên vận hành)</option>
-                        <option value="SUPER_ADMIN">SUPER_ADMIN (Quản trị tối cao)</option>
-                      </select>
+                      {isSelfAdmin ? (
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
+                            color: '#6d28d9',
+                            background: '#f5f3ff',
+                            border: '1px solid #ddd6fe',
+                            padding: '5px 10px',
+                            borderRadius: '9999px'
+                          }}
+                        >
+                          <ShieldCheck size={13} />
+                          {tx('Admin hiện tại (Không tự đổi)', 'Current Admin (Locked)')}
+                        </span>
+                      ) : (
+                        <select
+                          className="status-select"
+                          value={u.role === 'ADMIN' ? 'SUPER_ADMIN' : u.role}
+                          onChange={(e) => handleUpdateUserRole(u.userId, e.target.value)}
+                        >
+                          <option value="USER">{tx('USER (Khách hàng)', 'USER (Customer)')}</option>
+                          <option value="STAFF">{tx('STAFF (Nhân viên vận hành)', 'STAFF (Operations)')}</option>
+                          <option value="SUPER_ADMIN">{tx('SUPER_ADMIN (Quản trị tối cao)', 'SUPER_ADMIN (Administrator)')}</option>
+                        </select>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -2218,28 +2319,31 @@ export function AdminDashboard({
               <div>
                 <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <ShieldAlert size={18} className="text-rose-500" />
-                  Nhật Ký Kiểm Toán Bảo Mật & Thao Tác Quản Trị (Security Audit Logs)
+                  {tx('Nhật Ký Kiểm Toán Bảo Mật & Thao Tác Quản Trị (Security Audit Logs)', 'Security Audit Logs & Admin Activity Trail')}
                 </h4>
                 <p className="text-slate-500 text-sm">
-                  Ghi vết mọi thay đổi phân quyền RBAC, đối soát thanh toán, soát vé QR và các lần chặn truy cập trái quyền HTTP 403 / IDOR
+                  {tx(
+                    'Ghi vết mọi thay đổi phân quyền RBAC, đối soát thanh toán, soát vé QR và các lần chặn truy cập trái quyền HTTP 403 / IDOR',
+                    'Tracks every RBAC role change, payment reconciliation, QR check-in, and blocked HTTP 403 / IDOR access attempts'
+                  )}
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <span className="badge badge-primary">Tổng: {auditSummary?.totalLogs ?? auditLogs.length}</span>
-                <span className="badge badge-rose">Chặn 403 / IDOR: {auditSummary?.blockedCount ?? 0}</span>
+                <span className="badge badge-primary">{tx('Tổng:', 'Total:')} {auditSummary?.totalLogs ?? auditLogs.length}</span>
+                <span className="badge badge-rose">{tx('Chặn 403 / IDOR:', 'Blocked 403 / IDOR:')} {auditSummary?.blockedCount ?? 0}</span>
                 <select
                   className="admin-status-dropdown"
                   value={auditActionFilter}
                   onChange={(e) => setAuditActionFilter(e.target.value)}
                 >
-                  <option value="ALL">Tất cả hành động</option>
-                  <option value="RBAC_UNAUTHORIZED_ATTEMPT">Chặn RBAC 403</option>
-                  <option value="IDOR_BLOCKED">Chặn IDOR 403</option>
-                  <option value="CHANGE_USER_ROLE">Thay đổi vai trò RBAC</option>
-                  <option value="RECONCILE_PAYMENT">Đối soát thu bổ sung</option>
-                  <option value="VERIFY_QR_CHECKIN">Soát vé QR Check-in</option>
+                  <option value="ALL">{tx('Tất cả hành động', 'All Actions')}</option>
+                  <option value="RBAC_UNAUTHORIZED_ATTEMPT">{tx('Chặn RBAC 403', 'Blocked RBAC 403')}</option>
+                  <option value="IDOR_BLOCKED">{tx('Chặn IDOR 403', 'Blocked IDOR 403')}</option>
+                  <option value="CHANGE_USER_ROLE">{tx('Thay đổi vai trò RBAC', 'RBAC Role Change')}</option>
+                  <option value="RECONCILE_PAYMENT">{tx('Đối soát thu bổ sung', 'Payment Reconciliation')}</option>
+                  <option value="VERIFY_QR_CHECKIN">{tx('Soát vé QR Check-in', 'QR Ticket Check-in')}</option>
                   <option value="VERIFY_QR_WEBHOOK">Webhook VietQR</option>
-                  <option value="SWEEP_EXPIRED_BOOKINGS">Thu hồi đơn quá hạn</option>
+                  <option value="SWEEP_EXPIRED_BOOKINGS">{tx('Thu hồi đơn quá hạn', 'Sweep Expired Bookings')}</option>
                 </select>
               </div>
             </div>
@@ -2248,13 +2352,13 @@ export function AdminDashboard({
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Thời Gian</th>
-                    <th>Tác Nhân</th>
-                    <th>Vai Trò</th>
-                    <th>Hành Động</th>
-                    <th>Đối Tượng</th>
-                    <th>Mã HTTP</th>
-                    <th>Chi Tiết</th>
+                    <th>{tx('Thời Gian', 'Timestamp')}</th>
+                    <th>{tx('Tác Nhân', 'Actor')}</th>
+                    <th>{tx('Vai Trò', 'Role')}</th>
+                    <th>{tx('Hành Động', 'Action')}</th>
+                    <th>{tx('Đối Tượng', 'Target')}</th>
+                    <th>{tx('Mã HTTP', 'HTTP Code')}</th>
+                    <th>{tx('Chi Tiết', 'Details')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2264,7 +2368,7 @@ export function AdminDashboard({
                     .map((log) => (
                       <tr key={log.logId}>
                         <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
-                          {log.createdAt ? new Date(log.createdAt).toLocaleString('vi-VN') : '—'}
+                          {log.createdAt ? new Date(log.createdAt).toLocaleString(isEn ? 'en-US' : 'vi-VN') : '—'}
                         </td>
                         <td><strong>{log.actorEmail || 'anonymous'}</strong></td>
                         <td><span className="badge badge-blue">{log.actorRole || 'GUEST'}</span></td>
@@ -2281,7 +2385,7 @@ export function AdminDashboard({
                   {auditLogs.length === 0 && (
                     <tr>
                       <td colSpan="7" className="text-center" style={{ padding: '24px', color: '#64748b' }}>
-                        Chưa có bản ghi kiểm toán nào.
+                        {tx('Chưa có bản ghi kiểm toán nào.', 'No audit logs recorded yet.')}
                       </td>
                     </tr>
                   )}
@@ -2297,28 +2401,28 @@ export function AdminDashboard({
         <div className="admin-content-card glass-panel animate-fade-in">
           <div className="moderation-stats-row">
             <div className="moderation-stat-card">
-              <span className="mod-stat-label">Giao Dịch Webhook VietQR</span>
+              <span className="mod-stat-label">{tx('Giao Dịch Webhook VietQR', 'VietQR Webhook Transactions')}</span>
               <h3 className="mod-stat-val">{paymentSummary?.totalTransactions ?? paymentTransactions.length}</h3>
-              <span className="mod-stat-sub">Lưu trữ tại dbo.payment_transactions</span>
+              <span className="mod-stat-sub">{tx('Lưu trữ tại dbo.payment_transactions', 'Stored in dbo.payment_transactions')}</span>
             </div>
             <div className="moderation-stat-card">
-              <span className="mod-stat-label">Đã Thu Hợp Lệ (SUCCESS)</span>
+              <span className="mod-stat-label">{tx('Đã Thu Hợp Lệ (SUCCESS)', 'Verified Collected (SUCCESS)')}</span>
               <h3 className="mod-stat-val text-emerald-500">
-                {Number(paymentSummary?.totalVerifiedAmount || 0).toLocaleString('vi-VN')} đ
+                {formatPrice(paymentSummary?.totalVerifiedAmount || 0)}
               </h3>
-              <span className="mod-stat-sub">{paymentSummary?.successCount ?? 0} giao dịch khớp tiền</span>
+              <span className="mod-stat-sub">{paymentSummary?.successCount ?? 0} {tx('giao dịch khớp tiền', 'matched transactions')}</span>
             </div>
             <div className="moderation-stat-card">
-              <span className="mod-stat-label">Đơn Lệch Số Tiền (Treo QR)</span>
+              <span className="mod-stat-label">{tx('Đơn Lệch Số Tiền (Treo QR)', 'Amount Mismatch Bookings')}</span>
               <h3 className="mod-stat-val text-rose-500">
-                {mismatchBookings.filter((b) => b.paymentStatus === 'AMOUNT_MISMATCH').length} đơn
+                {mismatchBookings.filter((b) => b.paymentStatus === 'AMOUNT_MISMATCH').length} {tx('đơn', 'orders')}
               </h3>
-              <span className="mod-stat-sub">Cần nhân viên đối soát thu bổ sung</span>
+              <span className="mod-stat-sub">{tx('Cần nhân viên đối soát thu bổ sung', 'Requires staff supplementary reconciliation')}</span>
             </div>
             <div className="moderation-stat-card">
-              <span className="mod-stat-label">Quá Hạn / Thất Bại</span>
-              <h3 className="mod-stat-val text-amber-500">{paymentSummary?.expiredCount ?? 0} GD</h3>
-              <span className="mod-stat-sub">Tự động thu hồi chỗ trống</span>
+              <span className="mod-stat-label">{tx('Quá Hạn / Thất Bại', 'Expired / Failed')}</span>
+              <h3 className="mod-stat-val text-amber-500">{paymentSummary?.expiredCount ?? 0} {tx('GD', 'tx')}</h3>
+              <span className="mod-stat-sub">{tx('Tự động thu hồi chỗ trống', 'Auto-released inventory slots')}</span>
             </div>
           </div>
 
@@ -2328,7 +2432,7 @@ export function AdminDashboard({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
                 <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <AlertTriangle size={18} className="text-amber" />
-                  Đơn Chờ Thanh Toán / Lệch Số Tiền Cần Đối Soát ({mismatchBookings.length})
+                  {tx(`Đơn Chờ Thanh Toán / Lệch Số Tiền Cần Đối Soát (${mismatchBookings.length})`, `Pending / Amount-Mismatch Bookings (${mismatchBookings.length})`)}
                 </h4>
               </div>
               <div className="week7-mismatch-grid">
@@ -2339,19 +2443,19 @@ export function AdminDashboard({
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <strong>{mb.bookingCode}</strong>
                         <span className={`badge ${isMismatch ? 'badge-rose' : 'badge-amber'}`}>
-                          {isMismatch ? 'LỆCH SỐ TIỀN' : 'CHỜ THANH TOÁN'}
+                          {isMismatch ? tx('LỆCH SỐ TIỀN', 'AMOUNT MISMATCH') : tx('CHỜ THANH TOÁN', 'AWAITING PAYMENT')}
                         </span>
                       </div>
                       <div className="week7-mismatch-meta">
-                        <span>Khách: <strong>{mb.contactName}</strong> ({mb.contactPhone})</span>
+                        <span>{tx('Khách:', 'Customer:')} <strong>{mb.contactName}</strong> ({mb.contactPhone})</span>
                         <span>Tour: {mb.tourTitle}</span>
                         <span>
-                          Giá đơn: <strong>{Number(mb.finalAmount).toLocaleString('vi-VN')} đ</strong> • Đã nhận:{' '}
-                          <strong>{Number(mb.alreadyPaidAmount || 0).toLocaleString('vi-VN')} đ</strong>
+                          {tx('Giá đơn:', 'Order Total:')} <strong>{formatPrice(mb.finalAmount)}</strong> • {tx('Đã nhận:', 'Received:')}{' '}
+                          <strong>{formatPrice(mb.alreadyPaidAmount || 0)}</strong>
                         </span>
                         {mb.shortfallAmount > 0 && (
                           <span style={{ color: '#be123c', fontWeight: 700 }}>
-                            Còn thiếu: -{Number(mb.shortfallAmount).toLocaleString('vi-VN')} đ
+                            {tx('Còn thiếu:', 'Shortfall:')} -{formatPrice(mb.shortfallAmount)}
                           </span>
                         )}
                       </div>
@@ -2364,8 +2468,8 @@ export function AdminDashboard({
                         <CheckCircle size={14} />
                         <span>
                           {reconcilingCode === mb.bookingCode
-                            ? 'Đang đối soát...'
-                            : 'Xác nhận Thu bổ sung & Cấp vé QR'}
+                            ? tx('Đang đối soát...', 'Reconciling...')
+                            : tx('Xác nhận Thu bổ sung & Cấp vé QR', 'Confirm & Issue QR Ticket')}
                         </span>
                       </button>
                     </div>
@@ -2383,7 +2487,7 @@ export function AdminDashboard({
                 className={`quick-chip ${txStatusFilter === st ? 'active' : ''}`}
                 onClick={() => setTxStatusFilter(st)}
               >
-                {st === 'ALL' ? 'Tất cả GD' : st}
+                {st === 'ALL' ? tx('Tất cả GD', 'All Transactions') : st}
               </button>
             ))}
           </div>
@@ -2392,45 +2496,45 @@ export function AdminDashboard({
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Mã GD Ngân Hàng</th>
-                  <th>Mã Đơn</th>
-                  <th>Khách Hàng</th>
-                  <th>Dự Kiến</th>
-                  <th>Thực Nhận</th>
-                  <th>Trạng Thái</th>
-                  <th>Ghi Chú Đối Soát</th>
-                  <th>Thời Gian</th>
+                  <th>{tx('Mã GD Ngân Hàng', 'Gateway Tx ID')}</th>
+                  <th>{tx('Mã Đơn', 'Booking Code')}</th>
+                  <th>{tx('Khách Hàng', 'Customer')}</th>
+                  <th>{tx('Dự Kiến', 'Expected')}</th>
+                  <th>{tx('Thực Nhận', 'Received')}</th>
+                  <th>{tx('Trạng Thái', 'Status')}</th>
+                  <th>{tx('Ghi Chú Đối Soát', 'Reconciliation Note')}</th>
+                  <th>{tx('Thời Gian', 'Time')}</th>
                 </tr>
               </thead>
               <tbody>
                 {paymentTransactions
-                  .filter((tx) => txStatusFilter === 'ALL' || tx.txStatus === txStatusFilter)
-                  .map((tx) => (
-                    <tr key={tx.transactionId || tx.gatewayTxId}>
-                      <td><code>{tx.gatewayTxId}</code></td>
-                      <td><strong>{tx.bookingCode}</strong></td>
-                      <td>{tx.contactName || '—'}</td>
-                      <td>{Number(tx.expectedAmount || 0).toLocaleString('vi-VN')} đ</td>
+                  .filter((txItem) => txStatusFilter === 'ALL' || txItem.txStatus === txStatusFilter)
+                  .map((txItem) => (
+                    <tr key={txItem.transactionId || txItem.gatewayTxId}>
+                      <td><code>{txItem.gatewayTxId}</code></td>
+                      <td><strong>{txItem.bookingCode}</strong></td>
+                      <td>{txItem.contactName || '—'}</td>
+                      <td>{formatPrice(txItem.expectedAmount || 0)}</td>
                       <td>
-                        <strong className={tx.txStatus === 'SUCCESS' ? 'text-emerald' : 'text-rose'}>
-                          {Number(tx.paidAmount || 0).toLocaleString('vi-VN')} đ
+                        <strong className={txItem.txStatus === 'SUCCESS' ? 'text-emerald' : 'text-rose'}>
+                          {formatPrice(txItem.paidAmount || 0)}
                         </strong>
                       </td>
                       <td>
-                        <span className={`badge ${tx.txStatus === 'SUCCESS' ? 'badge-emerald' : tx.txStatus === 'AMOUNT_MISMATCH' ? 'badge-rose' : 'badge-amber'}`}>
-                          {tx.txStatus}
+                        <span className={`badge ${txItem.txStatus === 'SUCCESS' ? 'badge-emerald' : txItem.txStatus === 'AMOUNT_MISMATCH' ? 'badge-rose' : 'badge-amber'}`}>
+                          {txItem.txStatus}
                         </span>
                       </td>
-                      <td style={{ maxWidth: '300px', fontSize: '0.82rem' }}>{tx.note}</td>
+                      <td style={{ maxWidth: '300px', fontSize: '0.82rem' }}>{txItem.note}</td>
                       <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
-                        {tx.createdAt ? new Date(tx.createdAt).toLocaleString('vi-VN') : '—'}
+                        {txItem.createdAt ? new Date(txItem.createdAt).toLocaleString(isEn ? 'en-US' : 'vi-VN') : '—'}
                       </td>
                     </tr>
                   ))}
                 {paymentTransactions.length === 0 && (
                   <tr>
                     <td colSpan="8" className="text-center" style={{ padding: '24px', color: '#64748b' }}>
-                      Chưa có giao dịch Webhook VietQR nào trong hệ thống.
+                      {tx('Chưa có giao dịch Webhook VietQR nào trong hệ thống.', 'No VietQR webhook transactions recorded yet.')}
                     </td>
                   </tr>
                 )}
@@ -2450,9 +2554,12 @@ export function AdminDashboard({
                   <QrCode size={22} className="text-primary-600" />
                 </div>
                 <div>
-                  <h4 style={{ margin: 0 }}>Soát Vé & Check-in Khởi Hành (QR Gatekeeper)</h4>
+                  <h4 style={{ margin: 0 }}>{tx('Soát Vé & Check-in Khởi Hành (QR Gatekeeper)', 'Departure QR Gatekeeper & Check-in')}</h4>
                   <p style={{ margin: 0, fontSize: '0.84rem', color: '#64748b' }}>
-                    Kiểm tra 4 bước bảo mật trên SQL Server: Tồn tại đơn, Đã thanh toán PAID, Chưa hủy/quá hạn, Chống check-in trùng
+                    {tx(
+                      'Kiểm tra 4 bước bảo mật trên SQL Server: Tồn tại đơn, Đã thanh toán PAID, Chưa hủy/quá hạn, Chống check-in trùng',
+                      '4-step SQL Server security verification: Booking exists, PAID confirmed, Active status, Duplicate check-in lock'
+                    )}
                   </p>
                 </div>
               </div>
@@ -2460,18 +2567,18 @@ export function AdminDashboard({
               <form onSubmit={handleVerifyCheckin} className="week7-qr-form">
                 <input
                   type="text"
-                  placeholder="Nhập hoặc quét mã vé QR (VD: QR-TWM-...-VERIFIED-... hoặc TWM-...)"
+                  placeholder={tx('Nhập hoặc quét mã vé QR (VD: QR-TWM-...-VERIFIED-... hoặc TWM-...)', 'Enter or scan QR token (e.g. QR-TWM-...-VERIFIED-... or TWM-...)')}
                   value={qrScanInput}
                   onChange={(e) => setQrScanInput(e.target.value)}
                 />
                 <button type="submit" className="btn btn-primary" disabled={checkinLoading || !qrScanInput.trim()}>
                   <BadgeCheck size={16} />
-                  <span>{checkinLoading ? 'Đang kiểm tra...' : 'Xác thực & Check-in'}</span>
+                  <span>{checkinLoading ? tx('Đang kiểm tra...', 'Verifying...') : tx('Xác thực & Check-in', 'Verify & Check-in')}</span>
                 </button>
               </form>
 
               <div className="week7-quick-picks">
-                <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>Chọn nhanh đơn để kiểm thử:</span>
+                <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>{tx('Chọn nhanh đơn để kiểm thử:', 'Quick pick booking to test:')}</span>
                 <div className="week7-quick-pick-chips">
                   {effectiveBookings.slice(0, 6).map((b) => (
                     <button
@@ -2500,24 +2607,24 @@ export function AdminDashboard({
                     <ShieldAlert size={26} className="text-rose" />
                   )}
                   <div>
-                    <strong>{checkinResult.ok ? 'VÉ HỢP LỆ — ĐÃ CHECK-IN (IN_TOUR)' : `TỪ CHỐI CHECK-IN (${checkinResult.code})`}</strong>
+                    <strong>{checkinResult.ok ? tx('VÉ HỢP LỆ — ĐÃ CHECK-IN (IN_TOUR)', 'VALID TICKET — CHECKED IN (IN_TOUR)') : `${tx('TỪ CHỐI CHECK-IN', 'CHECK-IN REJECTED')} (${checkinResult.code})`}</strong>
                     <p style={{ margin: '4px 0 0' }}>{checkinResult.message}</p>
                   </div>
                 </div>
 
                 {checkinResult.data && (
                   <div className="week7-checkin-details">
-                    <div><strong>Mã đơn:</strong> {checkinResult.data.bookingCode}</div>
-                    <div><strong>Khách hàng:</strong> {checkinResult.data.contactName} ({checkinResult.data.contactPhone})</div>
-                    <div><strong>Hành trình:</strong> {checkinResult.data.tourTitle}</div>
-                    <div><strong>Số khách:</strong> {checkinResult.data.totalPassengers} ({checkinResult.data.numAdults} NL, {checkinResult.data.numChildren} TE)</div>
+                    <div><strong>{tx('Mã đơn:', 'Booking Code:')}</strong> {checkinResult.data.bookingCode}</div>
+                    <div><strong>{tx('Khách hàng:', 'Customer:')}</strong> {checkinResult.data.contactName} ({checkinResult.data.contactPhone})</div>
+                    <div><strong>{tx('Hành trình:', 'Itinerary:')}</strong> {checkinResult.data.tourTitle}</div>
+                    <div><strong>{tx('Số khách:', 'Passengers:')}</strong> {checkinResult.data.totalPassengers} ({checkinResult.data.numAdults} {tx('NL', 'Adults')}, {checkinResult.data.numChildren} {tx('TE', 'Children')})</div>
                     {Array.isArray(checkinResult.data.passengers) && checkinResult.data.passengers.length > 0 && (
                       <div style={{ marginTop: '8px' }}>
-                        <strong>Danh sách hành khách đi cùng:</strong>
+                        <strong>{tx('Danh sách hành khách đi cùng:', 'Passenger Manifest:')}</strong>
                         <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '0.84rem' }}>
                           {checkinResult.data.passengers.map((p, idx) => (
                             <li key={idx}>
-                              {p.fullName || p.name || 'Hành khách'} ({p.type || 'ADULT'}) {p.idCard ? `• CCCD: ${p.idCard}` : ''} {p.notes ? `• Ghi chú: ${p.notes}` : ''}
+                              {p.fullName || p.name || tx('Hành khách', 'Passenger')} ({p.type || 'ADULT'}) {p.idCard ? `• ID: ${p.idCard}` : ''} {p.notes ? `• ${tx('Ghi chú:', 'Note:')} ${p.notes}` : ''}
                             </li>
                           ))}
                         </ul>
@@ -2536,9 +2643,12 @@ export function AdminDashboard({
         <div className="admin-content-card glass-panel animate-fade-in">
           <div className="admin-section-top" style={{ marginBottom: '16px' }}>
             <div>
-              <h4>Danh Sách Yêu Cầu Thiết Kế Tour Đoàn, Teambuilding & Gala Dinner (dbo.custom_tour_requests)</h4>
+              <h4>{tx('Danh Sách Yêu Cầu Thiết Kế Tour Đoàn, Teambuilding & Gala Dinner (dbo.custom_tour_requests)', 'B2B Custom Group Tour, Teambuilding & Gala Requests (dbo.custom_tour_requests)')}</h4>
               <p className="text-slate-500 text-sm">
-                Đồng bộ trực tiếp từ form Trang chủ, cho phép Nhân viên Vận hành tiếp nhận, ghi chú báo giá và chuyển trạng thái đoàn
+                {tx(
+                  'Đồng bộ trực tiếp từ form Trang chủ, cho phép Nhân viên Vận hành tiếp nhận, ghi chú báo giá và chuyển trạng thái đoàn',
+                  'Synced with Homepage requests, allowing operations staff to review, attach quotes, and update statuses'
+                )}
               </p>
             </div>
           </div>
@@ -2551,7 +2661,7 @@ export function AdminDashboard({
                     <code className="code-text">{reqItem.requestCode}</code>
                     <h4 style={{ margin: '4px 0 2px' }}>{reqItem.contactName}</h4>
                     <span style={{ fontSize: '0.84rem', color: '#475569' }}>
-                      📞 {reqItem.contactPhone} • 📍 {reqItem.destination || 'Theo yêu cầu'} • 👥 {reqItem.guestCount || 'Chưa rõ'} • 📅 {reqItem.departureDate || 'Linh hoạt'} • 💰 {reqItem.estimatedBudget || 'Thỏa thuận'}
+                      📞 {reqItem.contactPhone} • 📍 {reqItem.destination || tx('Theo yêu cầu', 'Custom')} • 👥 {reqItem.guestCount || tx('Chưa rõ', 'TBD')} • 📅 {reqItem.departureDate || tx('Linh hoạt', 'Flexible')} • 💰 {reqItem.estimatedBudget || tx('Thỏa thuận', 'Negotiable')}
                     </span>
                   </div>
                   <span className={`badge ${reqItem.requestStatus === 'CONFIRMED' || reqItem.requestStatus === 'QUOTED' ? 'badge-emerald' : reqItem.requestStatus === 'CANCELLED' ? 'badge-rose' : 'badge-blue'}`}>
@@ -2561,14 +2671,14 @@ export function AdminDashboard({
 
                 {reqItem.specialRequirements && (
                   <p className="week7-b2b-req">
-                    <strong>Yêu cầu chi tiết:</strong> {reqItem.specialRequirements}
+                    <strong>{tx('Yêu cầu chi tiết:', 'Detailed Requirements:')}</strong> {reqItem.specialRequirements}
                   </p>
                 )}
 
                 <div className="week7-b2b-actions">
                   <input
                     type="text"
-                    placeholder="Nhập phương án báo giá / ghi chú điều hành..."
+                    placeholder={tx('Nhập phương án báo giá / ghi chú điều hành...', 'Enter quotation notes or operational remarks...')}
                     value={customNotesDraft[reqItem.requestId] ?? reqItem.staffNotes ?? ''}
                     onChange={(e) =>
                       setCustomNotesDraft((prev) => ({ ...prev, [reqItem.requestId]: e.target.value }))
@@ -2580,11 +2690,11 @@ export function AdminDashboard({
                     disabled={updatingCustomId === reqItem.requestId}
                     onChange={(e) => handleUpdateCustomTour(reqItem, e.target.value)}
                   >
-                    <option value="NEW">NEW (Mới tiếp nhận)</option>
-                    <option value="CONTACTED">CONTACTED (Đã liên hệ)</option>
-                    <option value="QUOTED">QUOTED (Đã gửi báo giá)</option>
-                    <option value="CONFIRMED">CONFIRMED (Đã chốt đoàn)</option>
-                    <option value="CANCELLED">CANCELLED (Hủy yêu cầu)</option>
+                    <option value="NEW">{tx('NEW (Mới tiếp nhận)', 'NEW (Received)')}</option>
+                    <option value="CONTACTED">{tx('CONTACTED (Đã liên hệ)', 'CONTACTED')}</option>
+                    <option value="QUOTED">{tx('QUOTED (Đã gửi báo giá)', 'QUOTED')}</option>
+                    <option value="CONFIRMED">{tx('CONFIRMED (Đã chốt đoàn)', 'CONFIRMED')}</option>
+                    <option value="CANCELLED">{tx('CANCELLED (Hủy yêu cầu)', 'CANCELLED')}</option>
                   </select>
                   <button
                     type="button"
@@ -2592,7 +2702,7 @@ export function AdminDashboard({
                     disabled={updatingCustomId === reqItem.requestId}
                     onClick={() => handleUpdateCustomTour(reqItem, reqItem.requestStatus === 'NEW' ? 'QUOTED' : reqItem.requestStatus)}
                   >
-                    Lưu báo giá
+                    {tx('Lưu báo giá', 'Save Quote')}
                   </button>
                 </div>
               </div>
@@ -2600,8 +2710,8 @@ export function AdminDashboard({
             {customTourRequests.length === 0 && (
               <div className="admin-empty-state">
                 <Building2 size={36} className="text-slate-300" />
-                <h4>Chưa có yêu cầu Tour Đoàn nào</h4>
-                <p>Các yêu cầu từ form "Nhận lịch trình & báo giá đoàn" trên Trang chủ sẽ xuất hiện tại đây.</p>
+                <h4>{tx('Chưa có yêu cầu Tour Đoàn nào', 'No Custom Group Tour Requests Yet')}</h4>
+                <p>{tx('Các yêu cầu từ form "Nhận lịch trình & báo giá đoàn" trên Trang chủ sẽ xuất hiện tại đây.', 'Submitted B2B group tour inquiries will appear here.')}</p>
               </div>
             )}
           </div>

@@ -480,7 +480,7 @@ export function MyTripsScreen({
                           style={{
                             backgroundColor: '#E0F2FE',
                             borderWidth: 1,
-                            borderColor: '#0284C7',
+                            borderColor: '#0A1F5C',
                             paddingVertical: 9,
                             borderRadius: 10,
                             alignItems: 'center'
@@ -618,7 +618,7 @@ export function MyTripsScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF9F5' },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -635,8 +635,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0'
   },
   filterChipActive: {
-    backgroundColor: '#0A192F',
-    borderColor: '#0A192F'
+    backgroundColor: '#0A1F5C',
+    borderColor: '#0A1F5C'
   },
   filterChipText: {
     fontSize: 12.5,
@@ -696,7 +696,7 @@ const styles = StyleSheet.create({
   tripTitle: {
     fontSize: 15.5,
     fontWeight: '800',
-    color: '#0A192F',
+    color: '#0A1F5C',
     marginBottom: 12
   },
   tripInfoGrid: {
@@ -823,7 +823,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden'
   },
   ticketHeader: {
-    backgroundColor: '#0A192F',
+    backgroundColor: '#0A1F5C',
     padding: 18,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -856,7 +856,7 @@ const styles = StyleSheet.create({
   ticketTourTitle: {
     fontSize: 15.5,
     fontWeight: '800',
-    color: '#0A192F',
+    color: '#0A1F5C',
     textAlign: 'center',
     marginBottom: 16
   },
@@ -916,7 +916,7 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontSize: 16.5,
     fontWeight: '800',
-    color: '#0A192F'
+    color: '#0A1F5C'
   },
   verifiedBanner: {
     flexDirection: 'row',
@@ -995,7 +995,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   submitReviewBtn: {
-    backgroundColor: '#F97316',
+    backgroundColor: '#0A1F5C',
     paddingVertical: 13,
     borderRadius: 12,
     alignItems: 'center'

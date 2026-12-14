@@ -177,3 +177,94 @@ export const translations = {
   }
 };
 
+export const CATEGORY_EN_MAP = {
+  'Biển Đảo': 'Beach & Islands',
+  'Văn Hóa & Di Sản': 'Culture & Heritage',
+  'Phiêu Lưu & Leo Núi': 'Adventure & Trekking',
+  'Sinh Thái & Thiên Nhiên': 'Eco & Nature',
+  'Nghỉ Dưỡng Cao Cấp': 'Luxury Resort',
+  'Ẩm Thực & Trải Nghiệm': 'Culinary & Experience',
+  'Khám Phá Tây Bắc': 'Northwest Expedition',
+  'Du Lịch Gia Đình': 'Family Holidays',
+  'Teambuilding & MICE': 'Teambuilding & MICE'
+};
+
+export const CITY_EN_MAP = {
+  'TP. Hồ Chí Minh': 'Ho Chi Minh City',
+  'TP.HCM': 'Ho Chi Minh City',
+  'Hồ Chí Minh': 'Ho Chi Minh City',
+  'Hà Nội': 'Hanoi',
+  'Đà Nẵng': 'Da Nang',
+  'Phú Quốc': 'Phu Quoc',
+  'Nha Trang': 'Nha Trang',
+  'Đà Lạt': 'Da Lat',
+  'Sa Pa': 'Sapa',
+  'Sapa': 'Sapa',
+  'Vịnh Hạ Long': 'Ha Long Bay',
+  'Hạ Long': 'Ha Long',
+  'Hội An': 'Hoi An',
+  'Huế': 'Hue',
+  'Ninh Bình': 'Ninh Binh',
+  'Quy Nhơn': 'Quy Nhon',
+  'Cần Thơ': 'Can Tho',
+  'Miền Tây': 'Mekong Delta',
+  'Côn Đảo': 'Con Dao',
+  'Phan Thiết': 'Phan Thiet',
+  'Mũi Né': 'Mui Ne',
+  'Hà Giang': 'Ha Giang',
+  'Cao Bằng': 'Cao Bang',
+  'Mộc Châu': 'Moc Chau',
+  'Tây Bắc': 'Northwest Vietnam',
+  'Bà Nà Hills': 'Ba Na Hills',
+  'Toàn Quốc': 'Nationwide'
+};
+
+export const STATUS_LABELS = {
+  vi: {
+    PENDING: 'Chờ xử lý / Chờ cọc',
+    AWAITING_PAYMENT: 'Chờ thanh toán',
+    CONFIRMED: 'Đã xác nhận',
+    PAID: 'Đã thanh toán',
+    COMPLETED: 'Đã hoàn thành',
+    CANCELLED: 'Đã hủy',
+    EXPIRED: 'Quá hạn giữ chỗ',
+    REFUNDED: 'Đã hoàn tiền',
+    REFUND_PENDING: 'Chờ hoàn tiền',
+    MISMATCH: 'Lệch số tiền',
+    FAILED: 'Thất bại',
+    CHECKED_IN: 'Đã check-in',
+    ACTIVE: 'Đang hoạt động',
+    INACTIVE: 'Tạm ngưng'
+  },
+  en: {
+    PENDING: 'Pending Payment',
+    AWAITING_PAYMENT: 'Awaiting Payment',
+    CONFIRMED: 'Confirmed',
+    PAID: 'Paid',
+    COMPLETED: 'Completed',
+    CANCELLED: 'Cancelled',
+    EXPIRED: 'Expired',
+    REFUNDED: 'Refunded',
+    REFUND_PENDING: 'Refund Pending',
+    MISMATCH: 'Amount Mismatch',
+    FAILED: 'Failed',
+    CHECKED_IN: 'Checked In',
+    ACTIVE: 'Active',
+    INACTIVE: 'Inactive'
+  }
+};
+
+export function translateValue(language, mapObj, value) {
+  if (!value) return '';
+  if (language !== 'en') return value;
+  const trimmed = String(value).trim();
+  if (mapObj[trimmed]) return mapObj[trimmed];
+  let out = trimmed;
+  for (const [viKey, enVal] of Object.entries(mapObj)) {
+    if (out.includes(viKey)) {
+      out = out.split(viKey).join(enVal);
+    }
+  }
+  return out;
+}
+

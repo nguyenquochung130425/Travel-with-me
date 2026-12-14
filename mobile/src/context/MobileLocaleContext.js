@@ -13,15 +13,15 @@ const CURRENCY_ORDER = ['VND', 'USD', 'EUR', 'JPY'];
 
 const TRANSLATIONS = {
   vi: {
-    brandSub: 'Khám Phá Việt Nam Kỳ Vĩ',
+    brandSub: 'Lữ Hành & Trải Nghiệm',
     tabExplore: 'Khám phá',
     tabTrips: 'Chuyến đi',
-    tabCommunity: 'Cộng đồng',
+    tabCommunity: 'Nhật ký',
     tabAlerts: 'Thông báo',
     tabProfile: 'Tài khoản',
-    searchPlaceholder: 'Tìm tour Hạ Long, Sapa, Phú Quốc...',
+    searchPlaceholder: 'Tìm điểm đến (Phú Quốc, Hạ Long, Sa Pa...)',
     allCategories: 'Tất cả',
-    bookNow: 'Đặt Tour Ngay',
+    bookNow: 'Chi tiết',
     viewTicket: 'Xem Vé QR',
     writeReview: 'Viết Đánh Giá',
     verifiedCompleted: 'Đơn COMPLETED - Đủ điều kiện đánh giá',
@@ -30,15 +30,15 @@ const TRANSLATIONS = {
     simulate24h: 'Mô phỏng Nhắc lịch 24h (Zalo ZNS)'
   },
   en: {
-    brandSub: 'Discover Majestic Vietnam',
+    brandSub: 'Travel & Experiences',
     tabExplore: 'Explore',
     tabTrips: 'My Trips',
-    tabCommunity: 'Community',
+    tabCommunity: 'Stories',
     tabAlerts: 'Alerts',
     tabProfile: 'Account',
-    searchPlaceholder: 'Search Ha Long, Sapa, Phu Quoc tours...',
+    searchPlaceholder: 'Search destination (Phu Quoc, Ha Long, Sapa...)',
     allCategories: 'All Tours',
-    bookNow: 'Book Tour Now',
+    bookNow: 'Details',
     viewTicket: 'QR E-Ticket',
     writeReview: 'Write Review',
     verifiedCompleted: 'COMPLETED Trip - Eligible for Review',
@@ -114,6 +114,13 @@ export function MobileLocaleProvider({ children }) {
     [lang]
   );
 
+  const tx = useCallback(
+    (viText, enText) => {
+      return lang === 'en' ? enText || viText : viText;
+    },
+    [lang]
+  );
+
   return (
     <MobileLocaleContext.Provider
       value={{
@@ -122,7 +129,8 @@ export function MobileLocaleProvider({ children }) {
         toggleLanguage,
         cycleCurrency,
         formatPrice,
-        t
+        t,
+        tx
       }}
     >
       {children}
@@ -133,4 +141,3 @@ export function MobileLocaleProvider({ children }) {
 export function useMobileLocale() {
   return useContext(MobileLocaleContext);
 }
-

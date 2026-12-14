@@ -3634,6 +3634,22 @@ app.patch('/api/admin/users/:id/role', requireAdmin, async (req, res) => {
     });
   }
 
+  if (String(targetUserId) === String(req.user?.userId)) {
+    void writeAuditLog({
+      actorUserId: req.user?.userId,
+      actorEmail: req.user?.email,
+      actorRole: req.user?.role,
+      actionType: 'CHANGE_OWN_ROLE_DENIED',
+      targetRef: `user-${targetUserId}`,
+      statusCode: 403,
+      detailMessage: 'Quản trị viên bị chặn tự thay đổi vai trò của chính mình — chỉ được phân quyền cho các tài khoản khác.'
+    });
+    return res.status(403).json({
+      success: false,
+      message: 'Quản trị viên không thể tự thay đổi vai trò của chính mình. Chỉ được phân quyền cho các tài khoản khác!'
+    });
+  }
+
   try {
     const pool = await getDbPool();
     const result = await pool.request()

@@ -1,5 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
-import { translations } from './translations';
+import {
+  translations,
+  CATEGORY_EN_MAP,
+  CITY_EN_MAP,
+  STATUS_LABELS,
+  translateValue
+} from './translations';
 
 const LocaleContext = createContext(null);
 
@@ -51,6 +57,42 @@ export function LocaleProvider({ children }) {
     [language]
   );
 
+  const tx = useCallback(
+    (viText, enText) => (language === 'en' ? enText : viText),
+    [language]
+  );
+
+  const translateCategory = useCallback(
+    (val) => translateValue(language, CATEGORY_EN_MAP, val),
+    [language]
+  );
+
+  const translateCity = useCallback(
+    (val) => translateValue(language, CITY_EN_MAP, val),
+    [language]
+  );
+
+  const translateStatus = useCallback(
+    (status) => {
+      const code = String(status || '').toUpperCase();
+      const dict = STATUS_LABELS[language] || STATUS_LABELS.vi;
+      return dict[code] || status || '';
+    },
+    [language]
+  );
+
+  const formatDuration = useCallback(
+    (days, nights) => {
+      const d = Number(days) || 0;
+      const n = Number(nights) || 0;
+      if (language === 'en') {
+        return n > 0 ? `${d}D${n}N` : `${d} Day${d > 1 ? 's' : ''}`;
+      }
+      return n > 0 ? `${d}N${n}Đ` : `${d} Ngày`;
+    },
+    [language]
+  );
+
   const formatPrice = useCallback(
     (amountInVnd) => {
       const num = Number(amountInVnd) || 0;
@@ -81,9 +123,14 @@ export function LocaleProvider({ children }) {
       rates,
       formatPrice,
       currencySymbols,
-      t
+      t,
+      tx,
+      translateCategory,
+      translateCity,
+      translateStatus,
+      formatDuration
     }),
-    [language, changeLanguage, currency, changeCurrency, rates, formatPrice, t]
+    [language, changeLanguage, currency, changeCurrency, rates, formatPrice, t, tx, translateCategory, translateCity, translateStatus, formatDuration]
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;

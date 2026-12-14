@@ -677,10 +677,10 @@ export function ProfileAdminScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF9F5' },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
   content: { padding: 16, paddingBottom: 40 },
   profileCard: {
-    backgroundColor: '#0A192F',
+    backgroundColor: '#0A1F5C',
     borderRadius: 20,
     padding: 18,
     marginBottom: 14
@@ -796,7 +796,7 @@ const styles = StyleSheet.create({
   authTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0A192F'
+    color: '#0A1F5C'
   },
   authSub: {
     fontSize: 11.5,
@@ -855,7 +855,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14.5,
     fontWeight: '800',
-    color: '#0A192F',
+    color: '#0A1F5C',
     marginBottom: 4
   },
   sectionSub: {
@@ -926,7 +926,7 @@ const styles = StyleSheet.create({
     fontWeight: '800'
   },
   adminPanel: {
-    backgroundColor: '#0A192F',
+    backgroundColor: '#0A1F5C',
     borderRadius: 20,
     padding: 16
   },
@@ -998,7 +998,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#F97316',
+    backgroundColor: '#0D9488',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Mail, Lock, User, Eye, EyeOff, Loader2, CheckCircle, ArrowLeft } from 'lucide-react';
+import { useLocale } from '../context/LocaleContext';
 import './AuthModal.css';
 
 const API = (() => {
@@ -74,6 +75,7 @@ function BtnPrimary({ loading, children }) {
 }
 
 export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSuccess }) {
+  const { tx } = useLocale();
   const [view, setView] = useState(initialView);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -103,7 +105,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
   // ── Login ──────────────────────────────────────────────────────────────────
   async function handleLogin(e) {
     e.preventDefault();
-    if (!form.email || !form.password) return setError('Vui lòng nhập email và mật khẩu');
+    if (!form.email || !form.password) return setError(tx('Vui lòng nhập email và mật khẩu', 'Please enter your email and password'));
     setLoading(true); setError('');
     try {
       const r = await authFetch('/login', {
@@ -118,7 +120,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
       onLoginSuccess(data.data);
       onClose();
     } catch (err) {
-      setError(err.message || 'Đăng nhập thất bại. Vui lòng thử lại.');
+      setError(err.message || tx('Đăng nhập thất bại. Vui lòng thử lại.', 'Sign in failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -127,10 +129,10 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
   // ── Register ───────────────────────────────────────────────────────────────
   async function handleRegister(e) {
     e.preventDefault();
-    if (!form.fullName.trim()) return setError('Vui lòng nhập họ và tên');
-    if (!emailRe.test(form.email)) return setError('Email không đúng định dạng');
-    if (!validatePw(form.password)) return setError('Mật khẩu tối thiểu 6 ký tự');
-    if (form.password !== form.confirmPassword) return setError('Mật khẩu xác nhận không khớp');
+    if (!form.fullName.trim()) return setError(tx('Vui lòng nhập họ và tên', 'Please enter your full name'));
+    if (!emailRe.test(form.email)) return setError(tx('Email không đúng định dạng', 'Invalid email address'));
+    if (!validatePw(form.password)) return setError(tx('Mật khẩu tối thiểu 6 ký tự', 'Password must be at least 6 characters'));
+    if (form.password !== form.confirmPassword) return setError(tx('Mật khẩu xác nhận không khớp', 'Passwords do not match'));
     setLoading(true); setError('');
     try {
       const r = await authFetch('/register', {
@@ -145,7 +147,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
       onLoginSuccess(data.data);
       onClose();
     } catch (err) {
-      setError(err.message || 'Đăng ký thất bại. Vui lòng thử lại.');
+      setError(err.message || tx('Đăng ký thất bại. Vui lòng thử lại.', 'Registration failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -154,7 +156,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
   // ── Forgot password ────────────────────────────────────────────────────────
   async function handleForgot(e) {
     e.preventDefault();
-    if (!emailRe.test(form.email)) return setError('Email không đúng định dạng');
+    if (!emailRe.test(form.email)) return setError(tx('Email không đúng định dạng', 'Invalid email address'));
     setLoading(true); setError(''); setSuccess('');
     try {
       const r = await authFetch('/forgot-password', {
@@ -166,7 +168,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
       if (!data.success) throw new Error(data.message);
       setSuccess(data.message);
     } catch (err) {
-      setError(err.message || 'Có lỗi xảy ra. Vui lòng thử lại.');
+      setError(err.message || tx('Có lỗi xảy ra. Vui lòng thử lại.', 'An error occurred. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -175,9 +177,9 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
   // ── Reset password ─────────────────────────────────────────────────────────
   async function handleReset(e) {
     e.preventDefault();
-    if (!form.token.trim()) return setError('Vui lòng nhập mã token từ email');
-    if (!validatePw(form.newPassword)) return setError('Mật khẩu mới tối thiểu 6 ký tự');
-    if (form.newPassword !== form.confirmNew) return setError('Mật khẩu xác nhận không khớp');
+    if (!form.token.trim()) return setError(tx('Vui lòng nhập mã token từ email', 'Please enter the reset token from email'));
+    if (!validatePw(form.newPassword)) return setError(tx('Mật khẩu mới tối thiểu 6 ký tự', 'New password must be at least 6 characters'));
+    if (form.newPassword !== form.confirmNew) return setError(tx('Mật khẩu xác nhận không khớp', 'Passwords do not match'));
     setLoading(true); setError('');
     try {
       const r = await authFetch('/reset-password', {
@@ -189,7 +191,7 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
       if (!data.success) throw new Error(data.message);
       setView(VIEW.DONE);
     } catch (err) {
-      setError(err.message || 'Đặt lại mật khẩu thất bại');
+      setError(err.message || tx('Đặt lại mật khẩu thất bại', 'Password reset failed'));
     } finally {
       setLoading(false);
     }
@@ -197,8 +199,8 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
 
   return (
     <div className="auth-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="auth-modal" role="dialog" aria-modal="true" aria-label="Xác thực tài khoản">
-        <button className="auth-close" onClick={onClose} aria-label="Đóng">
+      <div className="auth-modal" role="dialog" aria-modal="true" aria-label={tx('Xác thực tài khoản', 'Account Authentication')}>
+        <button className="auth-close" onClick={onClose} aria-label={tx('Đóng', 'Close')}>
           <X size={20} />
         </button>
 
@@ -207,30 +209,30 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
           <form onSubmit={handleLogin} noValidate>
             <div className="auth-header">
               <div className="auth-brand-icon">✈️</div>
-              <h2 className="auth-title">Chào mừng trở lại</h2>
-              <p className="auth-subtitle">Đăng nhập để khám phá hành trình của bạn</p>
+              <h2 className="auth-title">{tx('Chào mừng trở lại', 'Welcome Back')}</h2>
+              <p className="auth-subtitle">{tx('Đăng nhập để khám phá hành trình của bạn', 'Sign in to explore and manage your journeys')}</p>
             </div>
             <div className="auth-fields">
-              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu" value={form.password} onChange={(v) => set('password', v)} autoComplete="current-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
+              <Field icon={Mail} type="email" placeholder={tx('Email của bạn', 'Your email')} value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder={tx('Mật khẩu', 'Password')} value={form.password} onChange={(v) => set('password', v)} autoComplete="current-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
             </div>
             {error && <p className="auth-error">{error}</p>}
             <button type="button" className="auth-link auth-forgot-link" onClick={() => resetState(VIEW.FORGOT)}>
-              Quên mật khẩu?
+              {tx('Quên mật khẩu?', 'Forgot password?')}
             </button>
-            <BtnPrimary loading={loading}>Đăng nhập</BtnPrimary>
-            <div className="auth-divider"><span>hoặc</span></div>
+            <BtnPrimary loading={loading}>{tx('Đăng nhập', 'Sign In')}</BtnPrimary>
+            <div className="auth-divider"><span>{tx('hoặc', 'or')}</span></div>
             <button
               type="button"
               className="auth-btn-oauth google"
-              onClick={() => setError('Tính năng Đăng nhập nhanh qua Google sẽ khả dụng khi cấu hình Google OAuth Client ID. Vui lòng đăng nhập bằng Email và mật khẩu.')}
+              onClick={() => setError(tx('Tính năng Đăng nhập nhanh qua Google sẽ khả dụng khi cấu hình Google OAuth Client ID. Vui lòng đăng nhập bằng Email và mật khẩu.', 'Google One-Tap sign-in requires Google OAuth Client ID configuration. Please sign in with Email and Password.'))}
             >
               <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" width={18} />
-              Đăng nhập với Google
+              {tx('Đăng nhập với Google', 'Continue with Google')}
             </button>
             <p className="auth-switch">
-              Chưa có tài khoản?{' '}
-              <button type="button" className="auth-link" onClick={() => resetState(VIEW.REGISTER)}>Đăng ký ngay</button>
+              {tx('Chưa có tài khoản?', 'Don’t have an account?')}{' '}
+              <button type="button" className="auth-link" onClick={() => resetState(VIEW.REGISTER)}>{tx('Đăng ký ngay', 'Sign up now')}</button>
             </p>
           </form>
         )}
@@ -240,21 +242,21 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
           <form onSubmit={handleRegister} noValidate>
             <div className="auth-header">
               <div className="auth-brand-icon">🗺️</div>
-              <h2 className="auth-title">Tạo tài khoản mới</h2>
-              <p className="auth-subtitle">Nhận Elo khởi điểm 1000 và khám phá hành trình</p>
+              <h2 className="auth-title">{tx('Tạo tài khoản mới', 'Create an Account')}</h2>
+              <p className="auth-subtitle">{tx('Nhận Elo khởi điểm 1000 và khám phá hành trình', 'Start with 1000 Elo points and unlock exclusive tours')}</p>
             </div>
             <div className="auth-fields">
-              <Field icon={User} placeholder="Họ và tên đầy đủ" value={form.fullName} onChange={(v) => set('fullName', v)} autoComplete="name" />
-              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu (tối thiểu 6 ký tự)" value={form.password} onChange={(v) => set('password', v)} autoComplete="new-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Xác nhận mật khẩu" value={form.confirmPassword} onChange={(v) => set('confirmPassword', v)} autoComplete="new-password" />
+              <Field icon={User} placeholder={tx('Họ và tên đầy đủ', 'Full name')} value={form.fullName} onChange={(v) => set('fullName', v)} autoComplete="name" />
+              <Field icon={Mail} type="email" placeholder={tx('Email của bạn', 'Your email')} value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder={tx('Mật khẩu (tối thiểu 6 ký tự)', 'Password (min 6 characters)')} value={form.password} onChange={(v) => set('password', v)} autoComplete="new-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder={tx('Xác nhận mật khẩu', 'Confirm password')} value={form.confirmPassword} onChange={(v) => set('confirmPassword', v)} autoComplete="new-password" />
             </div>
             {error && <p className="auth-error">{error}</p>}
-            <BtnPrimary loading={loading}>Đăng ký tài khoản</BtnPrimary>
-            <p className="auth-elo-badge">🏅 Tài khoản mới được cấp Elo khởi điểm: <strong>1000</strong></p>
+            <BtnPrimary loading={loading}>{tx('Đăng ký tài khoản', 'Create Account')}</BtnPrimary>
+            <p className="auth-elo-badge">🏅 {tx('Tài khoản mới được cấp Elo khởi điểm:', 'New accounts start with Elo:')} <strong>1000</strong></p>
             <p className="auth-switch">
-              Đã có tài khoản?{' '}
-              <button type="button" className="auth-link" onClick={() => resetState(VIEW.LOGIN)}>Đăng nhập</button>
+              {tx('Đã có tài khoản?', 'Already have an account?')}{' '}
+              <button type="button" className="auth-link" onClick={() => resetState(VIEW.LOGIN)}>{tx('Đăng nhập', 'Sign In')}</button>
             </p>
           </form>
         )}
@@ -263,22 +265,22 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
         {view === VIEW.FORGOT && (
           <form onSubmit={handleForgot} noValidate>
             <button type="button" className="auth-back" onClick={() => resetState(VIEW.LOGIN)}>
-              <ArrowLeft size={16} /> Quay lại đăng nhập
+              <ArrowLeft size={16} /> {tx('Quay lại đăng nhập', 'Back to Sign In')}
             </button>
             <div className="auth-header">
               <div className="auth-brand-icon">📧</div>
-              <h2 className="auth-title">Quên mật khẩu</h2>
-              <p className="auth-subtitle">Nhập email của bạn để nhận link đặt lại mật khẩu (hiệu lực 15 phút)</p>
+              <h2 className="auth-title">{tx('Quên mật khẩu', 'Forgot Password')}</h2>
+              <p className="auth-subtitle">{tx('Nhập email của bạn để nhận link đặt lại mật khẩu (hiệu lực 15 phút)', 'Enter your email to receive a password reset token (valid for 15 minutes)')}</p>
             </div>
             <div className="auth-fields">
-              <Field icon={Mail} type="email" placeholder="Email đã đăng ký" value={form.email} onChange={(v) => set('email', v)} />
+              <Field icon={Mail} type="email" placeholder={tx('Email đã đăng ký', 'Registered email')} value={form.email} onChange={(v) => set('email', v)} />
             </div>
             {error && <p className="auth-error">{error}</p>}
             {success && <p className="auth-success">{success}</p>}
-            <BtnPrimary loading={loading}>Gửi link đặt lại mật khẩu</BtnPrimary>
+            <BtnPrimary loading={loading}>{tx('Gửi link đặt lại mật khẩu', 'Send Reset Link')}</BtnPrimary>
             {success && (
               <button type="button" className="auth-btn-secondary" onClick={() => resetState(VIEW.RESET)}>
-                Tôi đã nhận được token → Đặt lại mật khẩu
+                {tx('Tôi đã nhận được token → Đặt lại mật khẩu', 'I received a token → Reset Password')}
               </button>
             )}
           </form>
@@ -288,21 +290,21 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
         {view === VIEW.RESET && (
           <form onSubmit={handleReset} noValidate>
             <button type="button" className="auth-back" onClick={() => resetState(VIEW.FORGOT)}>
-              <ArrowLeft size={16} /> Quay lại
+              <ArrowLeft size={16} /> {tx('Quay lại', 'Back')}
             </button>
             <div className="auth-header">
               <div className="auth-brand-icon">🔑</div>
-              <h2 className="auth-title">Đặt lại mật khẩu</h2>
-              <p className="auth-subtitle">Nhập token từ email và mật khẩu mới của bạn</p>
+              <h2 className="auth-title">{tx('Đặt lại mật khẩu', 'Reset Password')}</h2>
+              <p className="auth-subtitle">{tx('Nhập token từ email và mật khẩu mới của bạn', 'Enter the token from your email and your new password')}</p>
             </div>
             <div className="auth-fields">
-              <Field icon={Mail} type="email" placeholder="Email của bạn" value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
-              <Field icon={Lock} placeholder="Token từ email (dán vào đây)" value={form.token} onChange={(v) => set('token', v)} autoComplete="off" />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Mật khẩu mới (tối thiểu 6 ký tự)" value={form.newPassword} onChange={(v) => set('newPassword', v)} autoComplete="new-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
-              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder="Xác nhận mật khẩu mới" value={form.confirmNew} onChange={(v) => set('confirmNew', v)} autoComplete="new-password" />
+              <Field icon={Mail} type="email" placeholder={tx('Email của bạn', 'Your email')} value={form.email} onChange={(v) => set('email', v)} autoComplete="email" />
+              <Field icon={Lock} placeholder={tx('Token từ email (dán vào đây)', 'Token from email')} value={form.token} onChange={(v) => set('token', v)} autoComplete="off" />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder={tx('Mật khẩu mới (tối thiểu 6 ký tự)', 'New password (min 6 characters)')} value={form.newPassword} onChange={(v) => set('newPassword', v)} autoComplete="new-password" right={<PwToggle showPw={showPw} onToggle={() => setShowPw((v) => !v)} />} />
+              <Field icon={Lock} type={showPw ? 'text' : 'password'} placeholder={tx('Xác nhận mật khẩu mới', 'Confirm new password')} value={form.confirmNew} onChange={(v) => set('confirmNew', v)} autoComplete="new-password" />
             </div>
             {error && <p className="auth-error">{error}</p>}
-            <BtnPrimary loading={loading}>Đặt lại mật khẩu</BtnPrimary>
+            <BtnPrimary loading={loading}>{tx('Đặt lại mật khẩu', 'Reset Password')}</BtnPrimary>
           </form>
         )}
 
@@ -310,10 +312,10 @@ export function AuthModal({ isOpen, initialView = VIEW.LOGIN, onClose, onLoginSu
         {view === VIEW.DONE && (
           <div className="auth-done">
             <CheckCircle size={48} className="auth-done-icon" />
-            <h2 className="auth-title">Đặt lại thành công!</h2>
-            <p className="auth-subtitle">Mật khẩu của bạn đã được cập nhật. Bạn có thể đăng nhập ngay.</p>
+            <h2 className="auth-title">{tx('Đặt lại thành công!', 'Password Reset Complete!')}</h2>
+            <p className="auth-subtitle">{tx('Mật khẩu của bạn đã được cập nhật. Bạn có thể đăng nhập ngay.', 'Your password has been updated. You can sign in now.')}</p>
             <button className="auth-btn-primary" onClick={() => resetState(VIEW.LOGIN)}>
-              Về trang đăng nhập
+              {tx('Về trang đăng nhập', 'Back to Sign In')}
             </button>
           </div>
         )}
