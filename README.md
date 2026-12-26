@@ -129,6 +129,7 @@ npm run start:tunnel
 ```
 - **Trên iPhone (iOS):** Mở ứng dụng **Camera** → Quét mã QR trên Terminal → Chọn **"Mở trong Expo Go"**.
 - **Trên Android:** Mở ứng dụng **Expo Go** → Chọn **"Scan QR Code"** (hoặc nhập trực tiếp địa chỉ `exp://<LAN_IP>:8081`).
+- **Kết nối API trên điện thoại:** Expo Go tự nhận diện IP máy chạy Metro. Với APK cài độc lập, đặt `EXPO_PUBLIC_API_URL=http://<LAN_IP>:5000` khi build hoặc cập nhật URL máy chủ trong tab **Tài Khoản**; điện thoại và máy chủ cần truy cập được cùng mạng.
 
 ### 5. Kiểm thử Tự động (Automated E2E & Stress Tests):
 *(Đảm bảo Backend Server đang chạy ở cổng `5000`)*

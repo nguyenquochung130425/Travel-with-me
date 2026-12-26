@@ -21,8 +21,8 @@ const JWT_SECRET = process.env.JWT_SECRET || 'travel-with-me-secret-change-me';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5174';
 
-function makeJwt(payload) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+function makeJwt(payload, expiresIn = JWT_EXPIRES_IN) {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn });
 }
 
 function validatePassword(pw) {
@@ -536,7 +536,7 @@ router.get('/me', requireAuth, async (req, res) => {
       .input('userId', sql.BigInt, req.user.userId)
       .query(`
         SELECT u.user_id, u.full_name, u.email, u.phone_number, u.avatar_url,
-               ISNULL(u.elo, 1000) AS elo,
+               1000 AS elo,
                r.role_name
         FROM dbo.users u
         INNER JOIN dbo.roles r ON u.role_id = r.role_id
@@ -546,6 +546,10 @@ router.get('/me', requireAuth, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Người dùng không tồn tại' });
     }
     const u = result.recordset[0];
+    const remainingSeconds = Math.max(
+      1,
+      req.user.exp - Math.floor(Date.now() / 1000)
+    );
     return res.json({
       success: true,
       data: {
@@ -555,7 +559,11 @@ router.get('/me', requireAuth, async (req, res) => {
         phone: u.phone_number,
         avatar: u.avatar_url,
         elo: u.elo ?? 1000,
-        role: u.role_name
+        role: u.role_name,
+        token: makeJwt(
+          { userId: u.user_id, email: u.email, role: u.role_name },
+          remainingSeconds
+        )
       }
     });
   } catch (err) {

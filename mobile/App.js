@@ -34,16 +34,6 @@ import {
   BookingLookupMobileModal
 } from './src/components/HorizonMobileModals';
 
-const DEFAULT_ADMIN_USER = {
-  id: '1',
-  userId: 1,
-  fullName: 'Quản Trị Viên Hệ Thống',
-  email: 'admin@travelwithme.vn',
-  role: 'SUPER_ADMIN',
-  isAdminAccount: true,
-  roleBadge: 'Super Admin • Toàn quyền hệ thống'
-};
-
 const DEPARTURE_HUBS = ['all', 'TP.HCM', 'Hà Nội', 'Đà Nẵng'];
 
 function MainMobileApp() {
@@ -53,7 +43,7 @@ function MainMobileApp() {
   const [isServerOnline, setIsServerOnline] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [currentUser, setCurrentUserState] = useState(DEFAULT_ADMIN_USER);
+  const [currentUser, setCurrentUserState] = useState(null);
 
   const [tours, setTours] = useState(FALLBACK_TOURS);
   const [bookings, setBookings] = useState([]);
@@ -127,8 +117,7 @@ function MainMobileApp() {
         if (
           activeUser.role === 'SUPER_ADMIN' ||
           activeUser.role === 'ADMIN' ||
-          activeUser.role === 'STAFF' ||
-          activeUser.isAdminAccount
+          activeUser.role === 'STAFF'
         ) {
           const admBkRes = await apiRequest('/api/admin/bookings');
           if (admBkRes.ok && Array.isArray(admBkRes.data?.data)) {
@@ -148,8 +137,7 @@ function MainMobileApp() {
         activeUser && (
           activeUser.role === 'SUPER_ADMIN' ||
           activeUser.role === 'ADMIN' ||
-          activeUser.role === 'STAFF' ||
-          activeUser.isAdminAccount
+          activeUser.role === 'STAFF'
         )
       );
       const revRes = await apiRequest(isPrivileged ? '/api/admin/reviews' : '/api/reviews');
@@ -164,20 +152,52 @@ function MainMobileApp() {
   }, [currentUser]);
 
   useEffect(() => {
+    let active = true;
     (async () => {
       try {
         const savedWl = await AsyncStorage.getItem('twm_mobile_wishlist');
-        if (savedWl) setWishlist(JSON.parse(savedWl));
-        const savedUser = await AsyncStorage.getItem('twm_auth_user_v2');
-        if (savedUser) {
-          const parsed = JSON.parse(savedUser);
-          if (parsed && (parsed.userId || parsed.id)) {
-            setCurrentUserState(parsed);
-          }
+        if (savedWl && active) setWishlist(JSON.parse(savedWl));
+
+        await initApiBaseUrl();
+        const token = await AsyncStorage.getItem('twm_token');
+        if (!token) {
+          await AsyncStorage.removeItem('twm_auth_user_v2');
+          return;
         }
-      } catch {}
+
+        const res = await apiRequest('/api/auth/me');
+        if (!active) return;
+        if (res.ok && res.data?.success && res.data?.data) {
+          const userPayload = res.data.data;
+          if (userPayload.token) {
+            await AsyncStorage.setItem('twm_token', userPayload.token);
+          }
+          const role = userPayload.role || 'USER';
+          const isUserAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
+          await setCurrentUser({
+            ...userPayload,
+            id: String(userPayload.userId),
+            isAdminAccount: isUserAdmin,
+            roleBadge: isUserAdmin
+              ? 'Super Admin • Toàn quyền hệ thống'
+              : role === 'STAFF'
+              ? 'Nhân viên Điều hành Tour'
+              : `Khách Hàng Thân Thiết • ${userPayload.elo ?? 1000} Elo`
+          });
+        } else if (res.status === 401 || res.status === 404) {
+          await AsyncStorage.removeItem('twm_token');
+          await AsyncStorage.removeItem('twm_auth_user_v2');
+        } else {
+          console.warn('Không thể đồng bộ phiên đăng nhập trên điện thoại:', res.data?.message || res.error);
+        }
+      } catch (error) {
+        console.warn('Không thể khôi phục phiên đăng nhập trên điện thoại:', error);
+      }
     })();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [setCurrentUser]);
 
   useEffect(() => {
     syncWithServer(currentUser);

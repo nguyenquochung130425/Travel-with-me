@@ -2571,9 +2571,26 @@
 }
 
 /* 7. TICKET MODAL */
+.ticket-modal-backdrop {
+  z-index: 1210;
+}
+
 .ticket-modal-dialog {
   width: 100%;
   max-width: 680px;
+  max-height: calc(100dvh - 40px);
+}
+
+.ticket-modal-header,
+.ticket-modal-footer {
+  flex-shrink: 0;
+}
+
+.ticket-content-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .ticket-modal-header {
@@ -2761,6 +2778,57 @@
   justify-content: flex-end;
   gap: 12px;
   border-top: 1px solid var(--slate-200);
+}
+
+@media (max-width: 640px) {
+  .ticket-modal-backdrop {
+    padding: 12px;
+  }
+
+  .ticket-modal-dialog {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .ticket-modal-header {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .success-title {
+    font-size: 1rem;
+  }
+
+  .success-sub {
+    font-size: 0.75rem;
+  }
+
+  .boarding-pass-card {
+    margin: 12px;
+  }
+
+  .pass-top {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .pass-middle {
+    padding: 16px;
+  }
+
+  .pass-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pass-bottom {
+    flex-direction: column;
+    padding: 16px;
+    text-align: center;
+  }
+
+  .ticket-modal-footer {
+    padding: 12px;
+    flex-wrap: wrap;
+  }
 }
 
 /* 8. MY TRIPS MODAL */
@@ -9178,10 +9246,12 @@
 
 .main-domain-inner {
   height: 76px;
+  max-width: 1560px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  container: main-domain / inline-size;
 }
 
 .horizon-brand-btn {
@@ -9238,7 +9308,12 @@
   align-items: center;
   gap: 15px;
   height: 100%;
-  min-width: 0;
+  width: max-content;
+  flex-shrink: 0;
+}
+
+.main-domain-nav > * {
+  flex: 0 0 auto;
 }
 
 .domain-link-trigger {
@@ -9455,6 +9530,16 @@
     display: none;
   }
   .layout-sidebar-open .horizon-mobile-menu-btn {
+    display: inline-flex;
+  }
+}
+
+@container main-domain (max-width: 1480px) {
+  .main-domain-nav,
+  .admin-top-context-nav {
+    display: none;
+  }
+  .horizon-mobile-menu-btn {
     display: inline-flex;
   }
 }

@@ -211,7 +211,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
     )}&accountName=${encodeURIComponent('CONG TY DU LICH TRAVEL WITH ME')}`;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop ticket-modal-backdrop" onClick={onClose}>
       <div
         className="modal-dialog ticket-modal-dialog"
         style={{ maxWidth: '760px' }}

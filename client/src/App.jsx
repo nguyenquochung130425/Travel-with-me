@@ -112,6 +112,7 @@ export default function App() {
 
   const [authUser, setAuthUser] = useState(() => {
     try {
+      if (!localStorage.getItem('twm_token')) return null;
       return JSON.parse(localStorage.getItem('twm_user'));
     } catch {
       return null;
@@ -162,6 +163,51 @@ export default function App() {
     authUser && ['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(authUser.role)
   );
   const effectiveView = !canAccessAdminPortal && currentView === 'admin' ? 'client' : currentView;
+
+  useEffect(() => {
+    let active = true;
+    const syncAuthUser = async () => {
+      const token = localStorage.getItem('twm_token') || '';
+      if (!token) {
+        localStorage.removeItem('twm_user');
+        if (active) setAuthUser(null);
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const result = await response.json();
+        if (!active) return;
+
+        if (response.ok && result.success && result.data) {
+          if (result.data.token) localStorage.setItem('twm_token', result.data.token);
+          const user = { ...result.data, id: result.data.userId };
+          localStorage.setItem('twm_user', JSON.stringify(user));
+          setAuthUser(user);
+        } else if ([401, 404].includes(response.status)) {
+          localStorage.removeItem('twm_token');
+          localStorage.removeItem('twm_user');
+          setAuthUser(null);
+        } else {
+          console.error('Unable to synchronize the signed-in account:', result.message);
+        }
+      } catch (error) {
+        console.error('Unable to synchronize the signed-in account:', error);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void syncAuthUser();
+    };
+    void syncAuthUser();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
 
   const toggleSidebar = useCallback(() => {
     if (!isAuthenticatedAdmin) return;

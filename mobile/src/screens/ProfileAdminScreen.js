@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -17,35 +17,7 @@ import {
 } from '../config/api';
 import { useMobileLocale } from '../context/MobileLocaleContext';
 
-const ADMIN_RBAC_ROLES = [
-  {
-    id: '1',
-    userId: 1,
-    fullName: 'Quản Trị Viên Hệ Thống',
-    email: 'admin@travelwithme.vn',
-    role: 'SUPER_ADMIN',
-    isAdminAccount: true,
-    roleBadge: 'Super Admin • Toàn quyền hệ thống'
-  },
-  {
-    id: '2',
-    userId: 2,
-    fullName: 'Nguyễn Điều Hành (Staff)',
-    email: 'staff@travelwithme.vn',
-    role: 'STAFF',
-    isAdminAccount: true,
-    roleBadge: 'Nhân viên Điều hành Tour (Chế độ Admin xem thử)'
-  },
-  {
-    id: '3',
-    userId: 3,
-    fullName: 'Nguyễn Quốc Hùng (User mẫu)',
-    email: 'hung@example.com',
-    role: 'USER',
-    isAdminAccount: true,
-    roleBadge: 'Khách Hàng Thân Thiết (Chế độ Admin xem thử)'
-  }
-];
+const RBAC_ROLE_OPTIONS = ['USER', 'STAFF', 'SUPER_ADMIN'];
 
 export function ProfileAdminScreen({
   currentUser,
@@ -75,16 +47,87 @@ export function ProfileAdminScreen({
 
   // Login / Register state khi đã đăng xuất
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
-  const [emailInput, setEmailInput] = useState('admin@travelwithme.vn');
-  const [passwordInput, setPasswordInput] = useState('Admin@123456');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
   const [fullNameInput, setFullNameInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [rbacUsers, setRbacUsers] = useState([]);
+  const [rbacLoading, setRbacLoading] = useState(false);
+  const [rbacError, setRbacError] = useState('');
+  const [updatingRoleUserId, setUpdatingRoleUserId] = useState(null);
 
   // Phân quyền trên Mobile: Super Admin vs Staff (Nhân viên vận hành)
   const isSuperAdmin = Boolean(
     currentUser && (currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'ADMIN')
   );
   const isStaffOrAdmin = Boolean(isSuperAdmin || currentUser?.role === 'STAFF');
+
+  const refreshCurrentUser = useCallback(async (userId) => {
+    if (!userId) return;
+    const res = await apiRequest('/api/auth/me');
+    if (res.ok && res.data?.success && res.data?.data) {
+      const userPayload = res.data.data;
+      if (userPayload.token) {
+        await AsyncStorage.setItem('twm_token', userPayload.token);
+      }
+      const role = userPayload.role || 'USER';
+      const isUserAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
+      await setCurrentUser({
+        ...userPayload,
+        id: String(userPayload.userId),
+        isAdminAccount: isUserAdmin,
+        roleBadge: isUserAdmin
+          ? 'Super Admin • Toàn quyền hệ thống'
+          : role === 'STAFF'
+          ? 'Nhân viên Điều hành Tour'
+          : `Khách Hàng Thân Thiết • ${userPayload.elo ?? 1000} Elo`
+      });
+      return role;
+    }
+
+    if (res.status === 401 || res.status === 404) {
+      await AsyncStorage.removeItem('twm_token');
+      await setCurrentUser(null);
+      Alert.alert('Phiên đăng nhập hết hạn', 'Vui lòng đăng nhập lại để đồng bộ quyền tài khoản.');
+      return null;
+    }
+
+    Alert.alert(
+      'Không thể đồng bộ tài khoản',
+      res.data?.message || res.error || 'Vui lòng kiểm tra kết nối máy chủ rồi thử lại.'
+    );
+    return null;
+  }, [setCurrentUser]);
+
+  const loadRbacUsers = useCallback(async () => {
+    if (!isSuperAdmin) {
+      setRbacUsers([]);
+      setRbacError('');
+      return;
+    }
+
+    setRbacLoading(true);
+    setRbacError('');
+    const res = await apiRequest('/api/admin/users');
+    if (res.ok && res.data?.success && Array.isArray(res.data.data)) {
+      setRbacUsers(res.data.data);
+    } else {
+      setRbacError(
+        res.data?.message || res.error || 'Không thể tải danh sách tài khoản từ máy chủ.'
+      );
+    }
+    setRbacLoading(false);
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    if (currentUser?.userId || currentUser?.id) {
+      void refreshCurrentUser(currentUser.userId || currentUser.id);
+    }
+  }, [currentUser?.userId, currentUser?.id, refreshCurrentUser]);
+
+  useEffect(() => {
+    void loadRbacUsers();
+  }, [loadRbacUsers]);
 
   useEffect(() => {
     (async () => {
@@ -106,6 +149,44 @@ export function ProfileAdminScreen({
       }
     })();
   }, [isStaffOrAdmin]);
+
+  const handleAssignRole = async (targetUser, nextRole) => {
+    if (String(targetUser.userId) === String(currentUser?.userId || currentUser?.id)) {
+      Alert.alert('Không thể thay đổi', 'Bạn không thể tự thay đổi vai trò của tài khoản đang đăng nhập.');
+      return;
+    }
+    if (String(targetUser.role).toUpperCase() === nextRole) return;
+
+    setUpdatingRoleUserId(String(targetUser.userId));
+    setRbacError('');
+    const res = await apiRequest(`/api/admin/users/${targetUser.userId}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role: nextRole })
+    });
+    if (res.ok && res.data?.success) {
+      setRbacUsers((prev) =>
+        prev.map((user) =>
+          String(user.userId) === String(targetUser.userId)
+            ? { ...user, role: res.data.data?.role || nextRole }
+            : user
+        )
+      );
+      Alert.alert('Đã cập nhật vai trò', res.data.message || 'Quyền đã được lưu trên máy chủ.');
+    } else {
+      const message =
+        res.data?.message || res.error || 'Không thể cập nhật vai trò trên máy chủ.';
+      setRbacError(message);
+      Alert.alert('Lỗi phân quyền', message);
+    }
+    setUpdatingRoleUserId(null);
+  };
+
+  const handleRefreshRbac = async () => {
+    const role = await refreshCurrentUser(currentUser?.userId || currentUser?.id);
+    if (role === 'SUPER_ADMIN' || role === 'ADMIN') {
+      await loadRbacUsers();
+    }
+  };
 
   const handleMobileCheckin = async () => {
     const code = qrInput.trim();
@@ -412,32 +493,62 @@ export function ProfileAdminScreen({
       )}
 
       {/* 2. PHÂN QUYỀN RBAC: CHỈ HIỂN THỊ KHI TÀI KHOẢN ADMIN ĐĂNG NHẬP */}
-      {(isSuperAdmin || currentUser?.isAdminAccount === true) && (
+      {isSuperAdmin && (
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>🔐 Quản Lý & Chuyển Đổi Phân Quyền RBAC (Admin)</Text>
+          <View style={styles.rbacTitleRow}>
+            <Text style={styles.sectionTitle}>🔐 Quản Lý Phân Quyền RBAC (Admin)</Text>
+            <TouchableOpacity style={styles.rbacRefreshButton} onPress={handleRefreshRbac}>
+              <Ionicons name="sync-outline" size={15} color="#0F766E" />
+              <Text style={styles.rbacRefreshText}>Đồng bộ</Text>
+            </TouchableOpacity>
+          </View>
           <Text style={styles.sectionSub}>
-            Bảng phân quyền này chỉ hiển thị đối với Quản trị viên (Admin). Bạn có thể chuyển đổi nhanh để kiểm thử giao diện và dữ liệu SQL Server của từng vai trò:
+            Danh sách tài khoản và vai trò được tải từ SQL Server, dùng chung với website. Thay đổi tại đây sẽ được lưu vào cùng hệ thống.
           </Text>
-          {ADMIN_RBAC_ROLES.map((u) => {
-            const active = String(currentUser?.id) === String(u.id) && currentUser?.role === u.role;
+          {rbacLoading && <Text style={styles.roleOptionDesc}>Đang tải tài khoản...</Text>}
+          {Boolean(rbacError) && <Text style={styles.rbacError}>{rbacError}</Text>}
+          {!rbacLoading && !rbacError && rbacUsers.length === 0 && (
+            <Text style={styles.roleOptionDesc}>Chưa có tài khoản để hiển thị.</Text>
+          )}
+          {rbacUsers.map((user) => {
+            const isCurrentUser =
+              String(currentUser?.userId || currentUser?.id) === String(user.userId);
+            const isUpdating = updatingRoleUserId === String(user.userId);
             return (
-              <TouchableOpacity
-                key={u.id}
-                style={[styles.roleOption, active && styles.roleOptionActive]}
-                onPress={() => setCurrentUser(u)}
-              >
+              <View key={String(user.userId)} style={styles.roleOption}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.roleOptionName, active && { color: '#0D9488' }]}>
-                    {u.fullName} ({u.role})
+                  <Text style={styles.roleOptionName}>
+                    {user.fullName || 'Tài khoản'} · #{user.userId}
                   </Text>
-                  <Text style={styles.roleOptionDesc}>{u.roleBadge}</Text>
+                  <Text style={styles.roleOptionDesc}>{user.email}</Text>
+                  <Text style={styles.roleOptionDesc}>
+                    Vai trò hiện tại: {user.role}{isCurrentUser ? ' · Bạn' : ''}
+                  </Text>
+                  <View style={styles.roleChoices}>
+                    {RBAC_ROLE_OPTIONS.map((role) => {
+                      const selected = String(user.role).toUpperCase() === role;
+                      return (
+                        <TouchableOpacity
+                          key={role}
+                          style={[styles.roleChoice, selected && styles.roleChoiceActive]}
+                          onPress={() => handleAssignRole(user, role)}
+                          disabled={isCurrentUser || isUpdating || selected}
+                        >
+                          <Text
+                            style={[
+                              styles.roleChoiceText,
+                              selected && styles.roleChoiceTextActive
+                            ]}
+                          >
+                            {role}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  {isUpdating && <Text style={styles.roleOptionDesc}>Đang lưu...</Text>}
                 </View>
-                <Ionicons
-                  name={active ? 'radio-button-on' : 'radio-button-off'}
-                  size={20}
-                  color={active ? '#0D9488' : '#94A3B8'}
-                />
-              </TouchableOpacity>
+              </View>
             );
           })}
         </View>
@@ -472,7 +583,7 @@ export function ProfileAdminScreen({
             style={styles.urlInput}
             value={serverUrlInput}
             onChangeText={setServerUrlInput}
-            placeholder="http://192.168.1.15:5000"
+            placeholder="http://192.168.1.143:5000"
             autoCapitalize="none"
           />
           <TouchableOpacity style={styles.saveUrlBtn} onPress={handleSaveServerUrl}>
@@ -887,6 +998,59 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: '#64748B',
     marginTop: 2
+  },
+  rbacTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 4
+  },
+  rbacRefreshButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#CCFBF1'
+  },
+  rbacRefreshText: {
+    color: '#0F766E',
+    fontSize: 10.5,
+    fontWeight: '800'
+  },
+  roleChoices: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10
+  },
+  roleChoice: {
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF'
+  },
+  roleChoiceActive: {
+    borderColor: '#0D9488',
+    backgroundColor: '#CCFBF1'
+  },
+  roleChoiceText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#475569'
+  },
+  roleChoiceTextActive: {
+    color: '#0F766E'
+  },
+  rbacError: {
+    color: '#B91C1C',
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 10
   },
   serverHeaderRow: {
     flexDirection: 'row',
