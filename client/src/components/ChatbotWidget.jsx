@@ -182,14 +182,16 @@ export function ChatbotWidget({ tours = [], bookings = [], onSelectTour }) {
         if (res.ok && json.success && json.data) {
           const d = json.data;
           const isPaid = Boolean(d.isPaid);
+          const bankDisplay = d.vietqrPayment?.bankName || 'Vietcombank';
+          const accountNoDisplay = d.vietqrPayment?.accountNo || '1027250930';
           const reply = isPaid
             ? tx(
                 `✅ Đơn hàng **${code}** (${d.booking?.tourTitle || 'Tour Travel With Me'}) đã thanh toán ĐỦ ${formatPrice(d.booking?.finalAmount || 0)}!\n• Trạng thái: ${d.bookingStatus}\n• Mã vé điện tử QR: ${d.qrCodeToken}`,
                 `✅ Booking **${code}** (${d.booking?.tourTitle || 'Travel With Me Tour'}) is PAID in full (${formatPrice(d.booking?.finalAmount || 0)})!\n• Status: ${d.bookingStatus}\n• QR E-Ticket Token: ${d.qrCodeToken}`
               )
             : tx(
-                `⏳ Đơn hàng **${code}** (${d.booking?.tourTitle || 'Tour Travel With Me'})\n• Trạng thái đơn: ${d.bookingStatus} | Thanh toán: ${d.paymentStatus}\n• Số tiền cần chuyển: ${formatPrice(d.vietqrPayment?.expectedAmount || 0)}\n• Ngân hàng: MBBank - STK: 0912345678\n• Nội dung CK bắt buộc: TWMPAY ${code}`,
-                `⏳ Booking **${code}** (${d.booking?.tourTitle || 'Travel With Me Tour'})\n• Status: ${d.bookingStatus} | Payment: ${d.paymentStatus}\n• Amount Due: ${formatPrice(d.vietqrPayment?.expectedAmount || 0)}\n• Bank: MBBank - Acc: 0912345678\n• Required Transfer Memo: TWMPAY ${code}`
+                `⏳ Đơn hàng **${code}** (${d.booking?.tourTitle || 'Tour Travel With Me'})\n• Trạng thái đơn: ${d.bookingStatus} | Thanh toán: ${d.paymentStatus}\n• Số tiền cần chuyển: ${formatPrice(d.vietqrPayment?.expectedAmount || 0)}\n• Ngân hàng: ${bankDisplay} - STK: ${accountNoDisplay}\n• Nội dung CK bắt buộc: TWMPAY ${code}`,
+                `⏳ Booking **${code}** (${d.booking?.tourTitle || 'Travel With Me Tour'})\n• Status: ${d.bookingStatus} | Payment: ${d.paymentStatus}\n• Amount Due: ${formatPrice(d.vietqrPayment?.expectedAmount || 0)}\n• Bank: ${bankDisplay} - Acc: ${accountNoDisplay}\n• Required Transfer Memo: TWMPAY ${code}`
               );
           setMessages((prev) => [...prev, { id: nextMsgId(), sender: 'bot', text: reply }]);
         } else {

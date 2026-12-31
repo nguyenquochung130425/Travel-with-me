@@ -55,8 +55,7 @@ export function Navbar({
   onScrollToFlashSale,
   onOpenCustomTour,
   onOpenBookingLookup,
-  onOpenSearchModal,
-  highlightZone = ''
+  onOpenSearchModal
 }) {
   const { language, setLanguage, currency, setCurrency, t, tx, translateCity } = useLocale();
   const [showLangDropdown, setShowLangDropdown] = useState(false);
@@ -168,10 +167,7 @@ export function Navbar({
     <>
       <header id="site-header" className="dual-site-header">
         {/* 1. TOP UTILITY BAR: CHỨC NĂNG & TIỆN ÍCH LỮ HÀNH (LÝ TRÍ) */}
-        <div
-          id="top-utility-bar"
-          className={`top-utility-bar ${highlightZone === 'top-utility-bar' ? 'highlight-menu-zone' : ''}`}
-        >
+        <div id="top-utility-bar" className="top-utility-bar">
           <div className="horizon-container top-utility-inner">
             {/* Left Functional Mega Menu & Hubs */}
             <div className="top-utility-left top-utility-desktop">
@@ -518,10 +514,7 @@ export function Navbar({
         </div>
 
         {/* 2. MAIN NAVIGATION BAR: LĨNH VỰC, ĐIỂM ĐẾN & TRẢI NGHIỆM (CẢM XÚC) */}
-        <div
-          id="main-domain-bar"
-          className={`main-domain-bar ${highlightZone === 'main-domain-bar' ? 'highlight-menu-zone' : ''}`}
-        >
+        <div id="main-domain-bar" className="main-domain-bar">
           <div className="horizon-container main-domain-inner">
             {/* Left: Admin Sidebar Toggle + Brand Logo */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>

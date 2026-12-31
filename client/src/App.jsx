@@ -137,12 +137,11 @@ export default function App() {
   const [showMyTrips, setShowMyTrips] = useState(false);
   const [reviewBookingTarget, setReviewBookingTarget] = useState(null);
 
-  // Horizon Dual-Menu Modals, Newsletter & Highlight State
+  // Horizon Dual-Menu Modals & Newsletter State
   const [showCustomTourModal, setShowCustomTourModal] = useState(false);
   const [customTourPreset, setCustomTourPreset] = useState('');
   const [showBookingLookupModal, setShowBookingLookupModal] = useState(false);
   const [showQuickSearchModal, setShowQuickSearchModal] = useState(false);
-  const [highlightZone, setHighlightZone] = useState('');
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [showAllCatalogTours, setShowAllCatalogTours] = useState(false);
 
@@ -1150,22 +1149,6 @@ export default function App() {
     [categories, showToast, tx]
   );
 
-  const handleHighlightMenu = useCallback(
-    (zoneId) => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      setHighlightZone(zoneId);
-      showToast(
-        zoneId === 'top-utility-bar'
-          ? tx('Đang nhấn mạnh Menu Dịch Vụ & Tiện Ích Lữ Hành (Trên)', 'Highlighting Top Functional Travel Services Bar')
-          : tx('Đang nhấn mạnh Menu Điểm Đến & Trải Nghiệm (Chính)', 'Highlighting Main Destinations & Experiences Navigation')
-      );
-      setTimeout(() => {
-        setHighlightZone((prev) => (prev === zoneId ? '' : prev));
-      }, 3100);
-    },
-    [showToast, tx]
-  );
-
   const handleOpenCustomTour = useCallback((preset = '') => {
     setCustomTourPreset(typeof preset === 'string' ? preset : '');
     setShowCustomTourModal(true);
@@ -1259,7 +1242,6 @@ export default function App() {
           onOpenCustomTour={handleOpenCustomTour}
           onOpenBookingLookup={() => setShowBookingLookupModal(true)}
           onOpenSearchModal={() => setShowQuickSearchModal(true)}
-          highlightZone={highlightZone}
         />
 
         {/* MAIN VIEW: CLIENT OR COMMUNITY OR ADMIN */}
@@ -1283,7 +1265,6 @@ export default function App() {
               onSelectTour={(t) => setActiveTourDetail(t)}
               onQuickFilterTag={handleQuickFilterTag}
               onScrollToFlashSale={scrollToFlashSale}
-              onHighlightMenu={handleHighlightMenu}
               showToast={showToast}
             />
 

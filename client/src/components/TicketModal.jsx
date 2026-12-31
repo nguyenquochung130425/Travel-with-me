@@ -20,7 +20,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [webhookLoading, setWebhookLoading] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState(null); // { type: 'success' | 'error' | 'warning', text: string }
-  const [lastTxId, setLastTxId] = useState(() => `MBVCB-${Date.now().toString().slice(-6)}`);
+  const [lastTxId, setLastTxId] = useState(() => `VCB-${Date.now().toString().slice(-6)}`);
   const [copiedField, setCopiedField] = useState('');
 
   const currentBooking =
@@ -134,12 +134,12 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
 
     const expectedAmt = Number(currentBooking.finalAmount) || 0;
     let payload = {
-      gatewayTransactionId: `MBVCB-${Date.now().toString().slice(-6)}`,
+      gatewayTransactionId: `VCB-${Date.now().toString().slice(-6)}`,
       bookingCode: currentBooking.bookingCode,
       transferContent: `TWMPAY ${currentBooking.bookingCode}`,
       transferAmount: expectedAmt,
-      bankCode: 'MB',
-      accountNumber: '0912345678',
+      bankCode: currentBooking?.vietqrPayment?.bankCode || 'VCB',
+      accountNumber: currentBooking?.vietqrPayment?.accountNo || '1027250930',
       eventType: 'TRANSFER_SUCCESS'
     };
 
@@ -204,11 +204,17 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
 
   const transferMemo = `TWMPAY ${currentBooking?.bookingCode}`;
   const expectedAmount = Number(currentBooking?.finalAmount) || 0;
+  const bankNameDisplay =
+    currentBooking?.vietqrPayment?.bankName ||
+    `Vietcombank (${tx('Ngân hàng Ngoại thương Việt Nam', 'Foreign Trade Bank of Vietnam')})`;
+  const accountNoDisplay = currentBooking?.vietqrPayment?.accountNo || '1027250930';
+  const accountNameDisplay =
+    currentBooking?.vietqrPayment?.accountName || 'CONG TY DU LICH TRAVEL WITH ME';
   const vietqrImageUrl =
     currentBooking?.vietqrPayment?.qrImageUrl ||
-    `https://img.vietqr.io/image/970422-0912345678-compact2.png?amount=${expectedAmount}&addInfo=${encodeURIComponent(
+    `https://img.vietqr.io/image/970436-${accountNoDisplay}-compact2.png?amount=${expectedAmount}&addInfo=${encodeURIComponent(
       transferMemo
-    )}&accountName=${encodeURIComponent('CONG TY DU LICH TRAVEL WITH ME')}`;
+    )}&accountName=${encodeURIComponent(accountNameDisplay)}`;
 
   return (
     <div className="modal-backdrop ticket-modal-backdrop" onClick={onClose}>
@@ -395,9 +401,9 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                       fontSize: '0.85rem'
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
                       <span style={{ color: '#64748b' }}>{tx('Ngân hàng thụ hưởng:', 'Beneficiary Bank:')}</span>
-                      <strong>MBBank ({tx('Ngân hàng Quân Đội', 'Military Bank')})</strong>
+                      <strong style={{ textAlign: 'right' }}>{bankNameDisplay}</strong>
                     </div>
                     <div
                       style={{
@@ -408,10 +414,10 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                     >
                       <span style={{ color: '#64748b' }}>{tx('Số tài khoản:', 'Account Number:')}</span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <strong>0912345678</strong>
+                        <strong>{accountNoDisplay}</strong>
                         <button
                           type="button"
-                          onClick={() => handleCopy('acc', '0912345678')}
+                          onClick={() => handleCopy('acc', accountNoDisplay)}
                           style={{
                             border: 'none',
                             background: '#eff6ff',
@@ -429,7 +435,7 @@ export function TicketModal({ booking, onClose, onOpenMyTrips, onBookingUpdated 
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: '#64748b' }}>{tx('Chủ tài khoản:', 'Beneficiary Name:')}</span>
-                      <strong>CONG TY DU LICH TRAVEL WITH ME</strong>
+                      <strong>{accountNameDisplay}</strong>
                     </div>
                     <div
                       style={{

@@ -2,12 +2,47 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_CUSTOM_API_KEY = 'twm_mobile_custom_api_url';
-const PREVIOUS_DEFAULT_API_URL = 'http://192.168.1.15:5000';
-const DEFAULT_LAN_IP = '192.168.1.143';
+const STALE_DEFAULT_API_URLS = new Set([
+  'http://192.168.1.15:5000',
+  'http://192.168.1.143:5000'
+]);
+const DEFAULT_LAN_IP = '10.54.14.59';
 const DEFAULT_PORT = '5000';
 
 function normalizeApiBaseUrl(url) {
   return url.trim().replace(/\/$/, '').replace(/:8081$/, `:${DEFAULT_PORT}`);
+}
+
+function extractHostFromUrl(url) {
+  const match = String(url || '').trim().match(/^https?:\/\/([^/:?#]+)/i);
+  return match ? match[1] : '';
+}
+
+function isPrivateLanHttpUrl(url) {
+  const host = extractHostFromUrl(url);
+  if (!/^http:\/\//i.test(String(url || '').trim()) || !host) {
+    return false;
+  }
+  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+}
+
+function getLiveExpoLanHost() {
+  try {
+    const hostUri =
+      Constants.expoConfig?.hostUri ||
+      Constants.manifest2?.extra?.expoGo?.debuggerHost ||
+      Constants.manifest?.debuggerHost;
+
+    if (hostUri) {
+      const host = hostUri.split(':')[0];
+      if (host && !host.includes('exp.direct') && host !== 'localhost' && host !== '127.0.0.1') {
+        return host;
+      }
+    }
+  } catch {
+    // Bỏ qua lỗi đọc Constants
+  }
+  return '';
 }
 
 /**
@@ -21,18 +56,11 @@ export function getAutoDetectedApiBaseUrl() {
       return normalizeApiBaseUrl(envUrl);
     }
 
-    const hostUri =
-      Constants.expoConfig?.hostUri ||
-      Constants.manifest2?.extra?.expoGo?.debuggerHost ||
-      Constants.manifest?.debuggerHost;
-
-    if (hostUri) {
-      const host = hostUri.split(':')[0];
-      if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.includes('exp.direct')) {
-        return `http://${host}:${DEFAULT_PORT}`;
-      }
+    const liveHost = getLiveExpoLanHost();
+    if (liveHost) {
+      return `http://${liveHost}:${DEFAULT_PORT}`;
     }
-  } catch (e) {
+  } catch {
     // Bỏ qua lỗi đọc Constants
   }
   return `http://${DEFAULT_LAN_IP}:${DEFAULT_PORT}`;
@@ -41,17 +69,33 @@ export function getAutoDetectedApiBaseUrl() {
 let currentApiBaseUrl = getAutoDetectedApiBaseUrl();
 
 export async function initApiBaseUrl() {
+  const autoUrl = getAutoDetectedApiBaseUrl();
+  const liveExpoHost = getLiveExpoLanHost();
   try {
     const saved = await AsyncStorage.getItem(STORAGE_CUSTOM_API_KEY);
-    if (saved === PREVIOUS_DEFAULT_API_URL) {
-      currentApiBaseUrl = getAutoDetectedApiBaseUrl();
+    if (saved && STALE_DEFAULT_API_URLS.has(saved)) {
+      await AsyncStorage.removeItem(STORAGE_CUSTOM_API_KEY).catch(() => {});
+      currentApiBaseUrl = autoUrl;
     } else if (saved && saved.startsWith('http')) {
-      currentApiBaseUrl = normalizeApiBaseUrl(saved);
+      const normalized = normalizeApiBaseUrl(saved);
+      const savedHost = extractHostFromUrl(normalized);
+      const isMismatchedPrivateLan =
+        Boolean(liveExpoHost) &&
+        isPrivateLanHttpUrl(normalized) &&
+        savedHost !== liveExpoHost;
+
+      if (isMismatchedPrivateLan) {
+        // Bỏ qua IP Wi-Fi cũ còn sót trong AsyncStorage khi IP LAN của Expo hostUri đã đổi
+        await AsyncStorage.removeItem(STORAGE_CUSTOM_API_KEY).catch(() => {});
+        currentApiBaseUrl = autoUrl;
+      } else {
+        currentApiBaseUrl = normalized;
+      }
     } else {
-      currentApiBaseUrl = getAutoDetectedApiBaseUrl();
+      currentApiBaseUrl = autoUrl;
     }
   } catch {
-    currentApiBaseUrl = getAutoDetectedApiBaseUrl();
+    currentApiBaseUrl = autoUrl;
   }
   return currentApiBaseUrl;
 }
@@ -454,7 +498,7 @@ export async function apiRequest(endpoint, options = {}) {
     const headers = {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {})
+      ...(options.headers)
     };
 
     const response = await fetch(url, {
@@ -475,10 +519,17 @@ export async function apiRequest(endpoint, options = {}) {
     };
   } catch (error) {
     clearTimeout(timeoutId);
+    const errMsg = String(error?.message || '');
+    const isTimeoutOrCanceled =
+      error?.name === 'AbortError' ||
+      errMsg.toLowerCase().includes('cancel') ||
+      errMsg.toLowerCase().includes('abort');
     return {
       ok: false,
       status: 0,
-      error: error.name === 'AbortError' ? 'Kết nối tới máy chủ quá thời gian chờ (Timeout)' : (error.message || 'Network request failed'),
+      error: isTimeoutOrCanceled
+        ? `Quá thời gian chờ kết nối tới ${baseUrl} (kiểm tra máy chủ cổng 5000 / Firewall hoặc nhập URL mới trong tab Tài khoản)`
+        : (errMsg || `Không thể kết nối tới ${baseUrl}`),
       isOffline: true
     };
   }

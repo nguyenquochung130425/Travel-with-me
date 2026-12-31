@@ -62,8 +62,8 @@ export function MyTripsScreen({
       bookingCode: activeTicketModalBooking.bookingCode || activeTicketModalBooking.id,
       transferContent: `TWMPAY ${activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}`,
       transferAmount: scenario === 'WRONG_AMOUNT' ? Math.max(100000, expectedAmt - 500000) : expectedAmt,
-      bankCode: 'MB',
-      accountNumber: '0912345678',
+      bankCode: activeTicketModalBooking.vietqrPayment?.bankCode || 'VCB',
+      accountNumber: activeTicketModalBooking.vietqrPayment?.accountNo || '1027250930',
       eventType: scenario === 'EXPIRED' ? 'EXPIRED' : 'TRANSFER_SUCCESS'
     };
 
@@ -428,22 +428,25 @@ export function MyTripsScreen({
                       <View style={[styles.qrFrame, { borderColor: '#2563EB' }]}>
                         <Image
                           source={{
-                            uri: `https://img.vietqr.io/image/970422-0912345678-compact2.png?amount=${
-                              Number(
-                                activeTicketModalBooking.finalAmount ??
-                                  activeTicketModalBooking.totalAmount ??
-                                  activeTicketModalBooking.totalPrice
-                              ) || 0
-                            }&addInfo=${encodeURIComponent(
-                              `TWMPAY ${activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}`
-                            )}`
+                            uri:
+                              activeTicketModalBooking.vietqrPayment?.qrImageUrl ||
+                              `https://img.vietqr.io/image/970436-1027250930-compact2.png?amount=${
+                                Number(
+                                  activeTicketModalBooking.finalAmount ??
+                                    activeTicketModalBooking.totalAmount ??
+                                    activeTicketModalBooking.totalPrice
+                                ) || 0
+                              }&addInfo=${encodeURIComponent(
+                                `TWMPAY ${activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}`
+                              )}&accountName=${encodeURIComponent('CONG TY DU LICH TRAVEL WITH ME')}`
                           }}
                           style={styles.qrImage}
                         />
                       </View>
                       <Text style={[styles.qrHint, { color: '#B45309', fontWeight: '700' }]}>
-                        🔒 Đơn đang chờ thanh toán VietQR (Nội dung: TWMPAY{' '}
-                        {activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}). Vé điện tử chỉ mở khóa sau khi nhận Webhook xác nhận!
+                        🔒 Thanh toán VietQR: {activeTicketModalBooking.vietqrPayment?.bankCode || 'Vietcombank'} • STK:{' '}
+                        {activeTicketModalBooking.vietqrPayment?.accountNo || '1027250930'} • Nội dung: TWMPAY{' '}
+                        {activeTicketModalBooking.bookingCode || activeTicketModalBooking.id}. Vé điện tử chỉ mở khóa sau khi nhận Webhook xác nhận!
                       </Text>
                       <View style={{ width: '100%', gap: 8, marginBottom: 12 }}>
                         <TouchableOpacity

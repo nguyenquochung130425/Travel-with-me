@@ -8920,19 +8920,6 @@
   }
 }
 
-/* Highlight pulse effect when user tests Dual Menu zones */
-@keyframes ringPulseHorizon {
-  0% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.7); }
-  70% { box-shadow: 0 0 0 12px rgba(13, 148, 136, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0); }
-}
-
-.highlight-menu-zone {
-  animation: ringPulseHorizon 1.5s ease-out 2;
-  outline: 2px solid #0d9488 !important;
-  outline-offset: -2px;
-}
-
 /* 1. DUAL-MENU HEADER ARCHITECTURE */
 .dual-site-header {
   position: sticky;
@@ -9928,45 +9915,6 @@
   animation: pulse 1.6s infinite;
 }
 
-.menu-highlight-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.menu-highlight-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 9px;
-  border: none;
-  font-size: 0.76rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-
-.menu-highlight-chip.ocean {
-  background: rgba(10, 31, 92, 0.09);
-  color: var(--horizon-ocean);
-}
-
-.menu-highlight-chip.ocean:hover {
-  background: var(--horizon-ocean);
-  color: #ffffff;
-}
-
-.menu-highlight-chip.teal {
-  background: rgba(13, 148, 136, 0.11);
-  color: var(--horizon-teal-dark);
-}
-
-.menu-highlight-chip.teal:hover {
-  background: var(--horizon-teal);
-  color: #ffffff;
-}
-
 .promo-banner-box {
   position: relative;
   border-radius: 18px;
@@ -10037,60 +9985,40 @@
   background: var(--horizon-sunset);
 }
 
-.gradient-picker-bar {
-  margin-top: 12px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 10px 14px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+@keyframes promoFadeSlide {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-.gradient-btn-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.promo-fade-in {
+  animation: promoFadeSlide 0.65s ease;
 }
 
-.gradient-opt-btn {
-  padding: 5px 12px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: var(--horizon-sand);
-  font-size: 0.75rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-
-.gradient-opt-btn.active {
-  background: var(--horizon-ocean);
-  color: #ffffff;
-  border-color: var(--horizon-ocean);
-}
-
-.gradient-css-preview {
+.promo-slide-dots {
+  position: absolute;
+  right: 22px;
+  bottom: 18px;
+  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--horizon-sand);
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 4px 10px;
-  max-width: 340px;
+  gap: 6px;
 }
 
-.gradient-css-preview code {
-  font-size: 0.68rem;
-  color: var(--horizon-slate-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.promo-slide-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.4);
+  transition: all 0.35s ease;
+}
+
+.promo-slide-dot.active {
+  width: 22px;
+  background: var(--horizon-sunset);
 }
 
 /* 4. FLASH SALE SECTION */

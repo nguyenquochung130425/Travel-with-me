@@ -468,10 +468,10 @@ async function executeTourWrite(req, res, operation, auditAction = 'SAVE_TOUR') 
 
 // Helper khởi tạo cấu hình thanh toán VietQR tiêu chuẩn EMVCo (2.1 Thanh toán QR thực tế)
 const VIETQR_BANK_CONFIG = {
-  bankId: '970422',
-  bankCode: 'MB',
-  bankName: 'MBBank - Ngân hàng TMCP Quân Đội',
-  accountNo: '0912345678',
+  bankId: '970436',
+  bankCode: 'VCB',
+  bankName: 'Vietcombank - Ngân hàng TMCP Ngoại thương Việt Nam',
+  accountNo: '1027250930',
   accountName: 'CONG TY DU LICH TRAVEL WITH ME'
 };
 
@@ -1757,8 +1757,8 @@ app.post('/api/payments/webhook/vietqr', async (req, res) => {
       bookingCode: rawBookingCode,
       transferContent = '',
       transferAmount,
-      bankCode = 'MB',
-      accountNumber = '0912345678',
+      bankCode = VIETQR_BANK_CONFIG.bankCode,
+      accountNumber = VIETQR_BANK_CONFIG.accountNo,
       eventType = 'TRANSFER_SUCCESS' // 'TRANSFER_SUCCESS' | 'EXPIRED' | 'FAILED'
     } = req.body;
 

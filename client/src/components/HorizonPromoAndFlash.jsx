@@ -1,38 +1,78 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Compass, Briefcase, ArrowRight, Palette, Copy, Zap
+  ArrowRight, Zap
 } from 'lucide-react';
 import { useLocale } from '../context/LocaleContext';
 
-const GRADIENTS = {
-  ocean: {
-    label: '1. Deep Ocean Navy',
-    css: 'linear-gradient(90deg, rgba(10,31,92,1) 0%, rgba(10,31,92,0.95) 55%, rgba(10,31,92,0.4) 78%, rgba(10,31,92,0) 100%)'
+const PROMO_SLIDES = [
+  {
+    key: 'ocean',
+    code: 'WELCOME2026',
+    kickerVi: 'MÃ GIẢM GIÁ DÀNH CHO BẠN',
+    kickerEn: 'EXCLUSIVE PROMO FOR YOU',
+    titleVi: 'WELCOME2026 — giảm ngay 10% cho đơn đặt tour trực tuyến & tặng bảo hiểm du lịch trọn gói',
+    titleEn: 'WELCOME2026 — instant 10% off online tour bookings with complimentary travel insurance',
+    ctaVi: 'Đặt ngay & Lưu mã WELCOME2026',
+    ctaEn: 'Book & Copy WELCOME2026',
+    image: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1800&q=85',
+    altVi: 'Vịnh Hạ Long & Du thuyền nghỉ dưỡng',
+    altEn: 'Ha Long Bay Luxury Cruise',
+    overlay: 'linear-gradient(90deg, rgba(10,31,92,1) 0%, rgba(10,31,92,0.95) 55%, rgba(10,31,92,0.4) 78%, rgba(10,31,92,0) 100%)'
   },
-  emerald: {
-    label: '2. Emerald Lagoon',
-    css: 'linear-gradient(90deg, rgba(6,55,51,1) 0%, rgba(6,55,51,0.94) 55%, rgba(13,148,136,0.4) 78%, rgba(13,148,136,0) 100%)'
+  {
+    key: 'emerald',
+    code: 'TRAVEL2026',
+    kickerVi: 'ƯU ĐÃI BIỂN ĐẢO 5 SAO',
+    kickerEn: '5-STAR ISLAND ESCAPES',
+    titleVi: 'TRAVEL2026 — ưu đãi kỳ nghỉ Phú Quốc & Côn Đảo kèm xe đưa đón sân bay khứ hồi miễn phí',
+    titleEn: 'TRAVEL2026 — Phu Quoc & Con Dao luxury island deals with complimentary airport transfers',
+    ctaVi: 'Lưu mã TRAVEL2026',
+    ctaEn: 'Copy Code TRAVEL2026',
+    image: 'https://images.unsplash.com/photo-1540202404-a2f29016b523?auto=format&fit=crop&w=1800&q=85',
+    altVi: 'Thiên đường Biển Đảo Phú Quốc',
+    altEn: 'Phu Quoc Island Paradise',
+    overlay: 'linear-gradient(90deg, rgba(6,55,51,1) 0%, rgba(6,55,51,0.94) 55%, rgba(13,148,136,0.4) 78%, rgba(13,148,136,0) 100%)'
   },
-  sunset: {
-    label: '3. Sunset Amber',
-    css: 'linear-gradient(90deg, rgba(69,32,12,1) 0%, rgba(88,41,15,0.93) 55%, rgba(146,64,14,0.38) 78%, rgba(146,64,14,0) 100%)'
+  {
+    key: 'sunset',
+    code: 'SUMMER500K',
+    kickerVi: 'CHÀO MÙA LỄ HỘI MIỀN TRUNG',
+    kickerEn: 'CENTRAL HERITAGE SPECIAL',
+    titleVi: 'SUMMER500K — giảm trực tiếp 500.000đ cho nhóm từ 3 khách đi Đà Nẵng, Hội An & Huế',
+    titleEn: 'SUMMER500K — instant 500,000 VND off group bookings to Da Nang, Hoi An & Hue',
+    ctaVi: 'Lưu mã SUMMER500K',
+    ctaEn: 'Copy Code SUMMER500K',
+    image: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=1800&q=85',
+    altVi: 'Đà Nẵng - Phố Cổ Hội An',
+    altEn: 'Da Nang & Hoi An Ancient Town',
+    overlay: 'linear-gradient(90deg, rgba(69,32,12,1) 0%, rgba(88,41,15,0.93) 55%, rgba(146,64,14,0.38) 78%, rgba(146,64,14,0) 100%)'
   },
-  slate: {
-    label: '4. Midnight Slate',
-    css: 'linear-gradient(90deg, rgba(15,23,42,1) 0%, rgba(15,23,42,0.94) 55%, rgba(30,41,59,0.4) 78%, rgba(30,41,59,0) 100%)'
+  {
+    key: 'slate',
+    code: 'WELCOME2026',
+    kickerVi: 'KHÁM PHÁ TÂY BẮC MÙA MÂY',
+    kickerEn: 'NORTHERN HIGHLANDS',
+    titleVi: 'WELCOME2026 — hành trình Sa Pa – Hà Giang giữ chỗ miễn phí 15 phút & cấp vé QR tức thì',
+    titleEn: 'WELCOME2026 — Sapa & Ha Giang journeys with instant 15-min slot hold & QR passes',
+    ctaVi: 'Đặt ngay & Lưu mã WELCOME2026',
+    ctaEn: 'Book & Copy WELCOME2026',
+    image: 'https://images.unsplash.com/photo-1570366583862-f91883984fde?auto=format&fit=crop&w=1800&q=85',
+    altVi: 'Sa Pa & Cao nguyên Tây Bắc',
+    altEn: 'Sapa & Northwest Mountains',
+    overlay: 'linear-gradient(90deg, rgba(15,23,42,1) 0%, rgba(15,23,42,0.94) 55%, rgba(30,41,59,0.4) 78%, rgba(30,41,59,0) 100%)'
   }
-};
+];
 
 export function HorizonPromoAndFlash({
   tours = [],
   onSelectTour,
   onQuickFilterTag,
   onScrollToFlashSale,
-  onHighlightMenu,
   showToast
 }) {
   const { tx, formatPrice, formatDuration, translateCategory } = useLocale();
-  const [gradientKey, setGradientKey] = useState('ocean');
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [isBannerHovered, setIsBannerHovered] = useState(false);
   const [activePill, setActivePill] = useState('');
   const [countdownSeconds, setCountdownSeconds] = useState(4 * 3600 + 38 * 60 + 52);
 
@@ -42,6 +82,16 @@ export function HorizonPromoAndFlash({
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (isBannerHovered) return undefined;
+    const rotator = setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % PROMO_SLIDES.length);
+    }, 4500);
+    return () => clearInterval(rotator);
+  }, [isBannerHovered]);
+
+  const currentSlide = PROMO_SLIDES[slideIndex] || PROMO_SLIDES[0];
 
   const cdHours = String(Math.floor(countdownSeconds / 3600)).padStart(2, '0');
   const cdMins = String(Math.floor((countdownSeconds % 3600) / 60)).padStart(2, '0');
@@ -111,118 +161,61 @@ export function HorizonPromoAndFlash({
               {tx('Nghỉ Dưỡng 5 Sao', '5-Star Resorts')}
             </button>
           </div>
-
-          <div className="menu-highlight-tools hidden-mobile">
-            <button
-              type="button"
-              className="menu-highlight-chip ocean"
-              onClick={() => onHighlightMenu?.('main-domain-bar')}
-            >
-              <Compass size={14} />
-              <span>{tx('Soi Menu Điểm Đến', 'Inspect Domain Bar')}</span>
-            </button>
-            <button
-              type="button"
-              className="menu-highlight-chip teal"
-              onClick={() => onHighlightMenu?.('top-utility-bar')}
-            >
-              <Briefcase size={14} />
-              <span>{tx('Soi Menu Dịch Vụ', 'Inspect Utility Bar')}</span>
-            </button>
-          </div>
         </div>
 
-        {/* PROMO BANNER */}
-        <div className="promo-banner-box">
+        {/* PROMO BANNER (AUTO-ROTATING THEMES) */}
+        <div
+          className="promo-banner-box"
+          onMouseEnter={() => setIsBannerHovered(true)}
+          onMouseLeave={() => setIsBannerHovered(false)}
+        >
           <img
-            src="https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1800&q=85"
-            alt={tx('Vịnh Hạ Long & Du thuyền nghỉ dưỡng', 'Ha Long Bay Luxury Cruise')}
-            className="promo-banner-img"
+            key={currentSlide.image}
+            src={currentSlide.image}
+            alt={tx(currentSlide.altVi, currentSlide.altEn)}
+            className="promo-banner-img promo-fade-in"
           />
           <div
             className="banner-overlay-dynamic"
             style={{
               position: 'absolute',
               inset: 0,
-              transition: 'all 0.45s ease',
-              background: GRADIENTS[gradientKey].css
+              transition: 'background 0.7s ease',
+              background: currentSlide.overlay
             }}
           />
-          <div className="promo-banner-content">
+          <div key={currentSlide.key} className="promo-banner-content promo-fade-in">
             <span className="promo-code-kicker">
-              {tx('MÃ GIẢM GIÁ DÀNH CHO BẠN', 'EXCLUSIVE PROMO FOR YOU')}
+              {tx(currentSlide.kickerVi, currentSlide.kickerEn)}
             </span>
             <h2 className="promo-banner-title">
-              {tx(
-                'WELCOME2026 — giảm ngay 10% cho đơn đặt tour trực tuyến & tặng bảo hiểm du lịch trọn gói',
-                'WELCOME2026 — instant 10% off online tour bookings with complimentary travel insurance'
-              )}
+              {tx(currentSlide.titleVi, currentSlide.titleEn)}
             </h2>
             <button
               type="button"
               className="promo-cta-btn"
               onClick={() =>
                 handleCopy(
-                  'WELCOME2026',
+                  currentSlide.code,
                   tx(
-                    'Đã sao chép mã ưu đãi "WELCOME2026"! Sẵn sàng áp dụng khi đặt tour.',
-                    'Copied promo code "WELCOME2026"! Apply it at checkout.'
+                    `Đã sao chép mã ưu đãi "${currentSlide.code}"! Sẵn sàng áp dụng khi đặt tour.`,
+                    `Copied promo code "${currentSlide.code}"! Apply it at checkout.`
                   )
                 )
               }
             >
-              <span>{tx('Đặt ngay & Lưu mã WELCOME2026', 'Book & Copy WELCOME2026')}</span>
+              <span>{tx(currentSlide.ctaVi, currentSlide.ctaEn)}</span>
               <ArrowRight size={16} />
             </button>
           </div>
-        </div>
 
-        {/* LIVE GRADIENT OVERLAY PICKER */}
-        <div className="gradient-picker-bar">
-          <div className="gradient-btn-row">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 700, color: '#0f172a', marginRight: '4px' }}>
-              <Palette size={15} style={{ color: '#0d9488' }} />
-              <span>{tx('Đổi lớp phủ Banner:', 'Banner Overlay Theme:')}</span>
-            </span>
-            {Object.entries(GRADIENTS).map(([key, item]) => (
-              <button
-                key={key}
-                type="button"
-                className={`gradient-opt-btn ${gradientKey === key ? 'active' : ''}`}
-                onClick={() => setGradientKey(key)}
-              >
-                {item.label}
-              </button>
+          <div className="promo-slide-dots" aria-hidden="true">
+            {PROMO_SLIDES.map((sl, idx) => (
+              <span
+                key={sl.key}
+                className={`promo-slide-dot ${idx === slideIndex ? 'active' : ''}`}
+              />
             ))}
-          </div>
-
-          <div className="gradient-css-preview">
-            <code>{GRADIENTS[gradientKey].css}</code>
-            <button
-              type="button"
-              onClick={() =>
-                handleCopy(
-                  GRADIENTS[gradientKey].css,
-                  tx('Đã sao chép mã CSS linear-gradient!', 'Copied linear-gradient CSS!')
-                )
-              }
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: '6px',
-                padding: '3px 8px',
-                fontSize: '0.7rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                flexShrink: 0
-              }}
-            >
-              <Copy size={11} style={{ color: '#0d9488' }} />
-              <span>{tx('Chép', 'Copy')}</span>
-            </button>
           </div>
         </div>
       </section>

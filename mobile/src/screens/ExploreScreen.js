@@ -25,6 +25,41 @@ const CATEGORIES = [
   { id: 'cat-heritage', vi: 'Văn Hóa & Di Sản', en: 'Culture & Heritage' }
 ];
 
+const MOBILE_PROMO_SLIDES = [
+  {
+    bg: '#0A1F5C',
+    code: 'WELCOME2026',
+    badgeVi: 'MÃ GIẢM GIÁ DÀNH CHO BẠN',
+    badgeEn: 'EXCLUSIVE VOUCHER',
+    titleVi: 'WELCOME2026 — giảm 10% cho đơn đặt tour & tặng bảo hiểm du lịch trọn gói',
+    titleEn: 'WELCOME2026 — 10% off online tour bookings + complimentary travel insurance'
+  },
+  {
+    bg: '#063733',
+    code: 'TRAVEL2026',
+    badgeVi: 'ƯU ĐÃI BIỂN ĐẢO 5 SAO',
+    badgeEn: 'ISLAND LUXURY DEAL',
+    titleVi: 'TRAVEL2026 — ưu đãi kỳ nghỉ Phú Quốc & Côn Đảo kèm đưa đón sân bay khứ hồi',
+    titleEn: 'TRAVEL2026 — Phu Quoc & Con Dao island escapes with airport transfers'
+  },
+  {
+    bg: '#58290F',
+    code: 'SUMMER500K',
+    badgeVi: 'ƯU ĐÃI NHÓM MIỀN TRUNG',
+    badgeEn: 'GROUP TRAVEL OFFER',
+    titleVi: 'SUMMER500K — giảm trực tiếp 500.000đ cho nhóm 3+ khách đi Đà Nẵng & Hội An',
+    titleEn: 'SUMMER500K — instant 500,000 VND off groups to Da Nang & Hoi An'
+  },
+  {
+    bg: '#0F172A',
+    code: 'WELCOME2026',
+    badgeVi: 'SĂN MÂY TÂY BẮC',
+    badgeEn: 'NORTHERN HIGHLANDS',
+    titleVi: 'WELCOME2026 — Sa Pa – Hà Giang giữ chỗ miễn phí 15p & mở vé QR tức thì',
+    titleEn: 'WELCOME2026 — Sapa & Ha Giang with 15-min slot hold & instant QR pass'
+  }
+];
+
 const BENTO_DESTINATIONS = [
   {
     key: 'Phú Quốc',
@@ -88,6 +123,7 @@ export function ExploreScreen({
   const [onlyWishlist, setOnlyWishlist] = useState(false);
   const [showAllTours, setShowAllTours] = useState(false);
   const [activeQuickPill, setActiveQuickPill] = useState('');
+  const [promoSlideIndex, setPromoSlideIndex] = useState(0);
   const [countdownSec, setCountdownSec] = useState(4 * 3600 + 38 * 60 + 52);
 
   // Modals
@@ -100,6 +136,15 @@ export function ExploreScreen({
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const promoTimer = setInterval(() => {
+      setPromoSlideIndex((prev) => (prev + 1) % MOBILE_PROMO_SLIDES.length);
+    }, 4500);
+    return () => clearInterval(promoTimer);
+  }, []);
+
+  const currentPromoSlide = MOBILE_PROMO_SLIDES[promoSlideIndex] || MOBILE_PROMO_SLIDES[0];
 
   useEffect(() => {
     if (!externalTourTargetId || !Array.isArray(tours) || tours.length === 0) return;
@@ -667,31 +712,43 @@ export function ExploreScreen({
               })}
             </ScrollView>
 
-            <View style={styles.promoCard}>
+            <View style={[styles.promoCard, { backgroundColor: currentPromoSlide.bg }]}>
               <Text style={styles.promoBadgeText}>
-                {tx('MÃ GIẢM GIÁ DÀNH CHO BẠN', 'EXCLUSIVE VOUCHER')}
+                {tx(currentPromoSlide.badgeVi, currentPromoSlide.badgeEn)}
               </Text>
               <Text style={styles.promoHeadline}>
-                {tx(
-                  'WELCOME2026 — giảm 10% cho đơn đặt tour & tặng bảo hiểm du lịch trọn gói',
-                  'WELCOME2026 — 10% off online tour bookings + complimentary travel insurance'
-                )}
+                {tx(currentPromoSlide.titleVi, currentPromoSlide.titleEn)}
               </Text>
-              <TouchableOpacity
-                style={styles.promoCopyBtn}
-                onPress={() => {
-                  setCouponInput('WELCOME2026');
-                  Alert.alert(
-                    tx('Đã lưu mã WELCOME2026 ✅', 'Saved WELCOME2026 ✅'),
-                    tx('Mã ưu đãi đã được tự động điền sẵn trong bước đặt tour!', 'Voucher will be pre-filled at booking checkout!')
-                  );
-                }}
-              >
-                <Text style={styles.promoCopyText}>
-                  {tx('Lưu mã WELCOME2026', 'Save WELCOME2026')}
-                </Text>
-                <Ionicons name="arrow-forward" size={14} color={HORIZON.slateInk} />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <TouchableOpacity
+                  style={styles.promoCopyBtn}
+                  onPress={() => {
+                    setCouponInput(currentPromoSlide.code);
+                    Alert.alert(
+                      tx(`Đã lưu mã ${currentPromoSlide.code} ✅`, `Saved ${currentPromoSlide.code} ✅`),
+                      tx('Mã ưu đãi đã được tự động điền sẵn trong bước đặt tour!', 'Voucher will be pre-filled at booking checkout!')
+                    );
+                  }}
+                >
+                  <Text style={styles.promoCopyText}>
+                    {tx(`Lưu mã ${currentPromoSlide.code}`, `Save ${currentPromoSlide.code}`)}
+                  </Text>
+                  <Ionicons name="arrow-forward" size={14} color={HORIZON.slateInk} />
+                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 5 }}>
+                  {MOBILE_PROMO_SLIDES.map((sl, idx) => (
+                    <View
+                      key={`${sl.code}-${idx}`}
+                      style={{
+                        width: idx === promoSlideIndex ? 16 : 6,
+                        height: 6,
+                        borderRadius: 3,
+                        backgroundColor: idx === promoSlideIndex ? HORIZON.sunset : 'rgba(255,255,255,0.4)'
+                      }}
+                    />
+                  ))}
+                </View>
+              </View>
             </View>
 
             {/* 3. FLASH SALE GIỜ VÀNG CAROUSEL */}

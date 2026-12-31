@@ -126,6 +126,10 @@ export function ProfileAdminScreen({
   }, [currentUser?.userId, currentUser?.id, refreshCurrentUser]);
 
   useEffect(() => {
+    setServerUrlInput(getApiBaseUrl());
+  }, [isServerOnline]);
+
+  useEffect(() => {
     void loadRbacUsers();
   }, [loadRbacUsers]);
 
@@ -305,8 +309,19 @@ export function ProfileAdminScreen({
   const handleSaveServerUrl = async () => {
     const updated = await setCustomApiBaseUrl(serverUrlInput);
     setServerUrlInput(updated);
-    onReconnectServer && (await onReconnectServer());
+    if (onReconnectServer) {
+      await onReconnectServer();
+    }
     Alert.alert('Đã cập nhật Server URL', `Đang kết nối tới: ${updated}`);
+  };
+
+  const handleResetAutoServerUrl = async () => {
+    const autoUrl = await setCustomApiBaseUrl('');
+    setServerUrlInput(autoUrl);
+    if (onReconnectServer) {
+      await onReconnectServer();
+    }
+    Alert.alert('Đã dò IP tự động', `Đang kết nối tới: ${autoUrl}`);
   };
 
   const handleFlushCache = async () => {
@@ -576,16 +591,19 @@ export function ProfileAdminScreen({
           </View>
         </View>
         <Text style={styles.sectionSub}>
-          Tự động nhận diện IPv4 LAN. Bạn có thể nhập URL mới nếu đổi mạng Wi-Fi:
+          API hiện tại: <Text style={{ fontWeight: '800', color: '#0A1F5C' }}>{getApiBaseUrl()}</Text>. Nhập URL mới nếu đổi mạng Wi-Fi / Tunnel:
         </Text>
         <View style={styles.urlRow}>
           <TextInput
             style={styles.urlInput}
             value={serverUrlInput}
             onChangeText={setServerUrlInput}
-            placeholder="http://192.168.1.143:5000"
+            placeholder="http://10.54.14.59:5000"
             autoCapitalize="none"
           />
+          <TouchableOpacity style={styles.autoUrlBtn} onPress={handleResetAutoServerUrl}>
+            <Text style={styles.autoUrlText}>Tự động</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.saveUrlBtn} onPress={handleSaveServerUrl}>
             <Text style={styles.saveUrlText}>Kết nối</Text>
           </TouchableOpacity>
@@ -1077,6 +1095,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#0F172A',
     backgroundColor: '#F8FAFC'
+  },
+  autoUrlBtn: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    justifyContent: 'center'
+  },
+  autoUrlText: {
+    color: '#0A1F5C',
+    fontSize: 12,
+    fontWeight: '800'
   },
   saveUrlBtn: {
     backgroundColor: '#0D9488',

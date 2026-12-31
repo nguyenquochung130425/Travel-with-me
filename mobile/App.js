@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
@@ -16,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
   initApiBaseUrl,
+  getApiBaseUrl,
   apiRequest,
   normalizeToursList,
   FALLBACK_TOURS,
@@ -187,11 +187,13 @@ function MainMobileApp() {
         } else if (res.status === 401 || res.status === 404) {
           await AsyncStorage.removeItem('twm_token');
           await AsyncStorage.removeItem('twm_auth_user_v2');
+        } else if (res.isOffline) {
+          console.info(`[Mobile Auth Sync] Chế độ Smart Fallback (${getApiBaseUrl()}):`, res.error);
         } else {
           console.warn('Không thể đồng bộ phiên đăng nhập trên điện thoại:', res.data?.message || res.error);
         }
       } catch (error) {
-        console.warn('Không thể khôi phục phiên đăng nhập trên điện thoại:', error);
+        console.info('[Mobile Auth Sync] Không thể khôi phục phiên ngoại tuyến:', error?.message || error);
       }
     })();
     return () => {
@@ -281,7 +283,7 @@ function MainMobileApp() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View style={styles.safeArea}>
       <ExpoStatusBar style="light" backgroundColor={HORIZON.oceanDark} />
 
       {/* 1. HORIZON DUAL-MENU MOBILE HEADER */}
@@ -519,7 +521,7 @@ function MainMobileApp() {
         onOpenMyTrips={() => setActiveTab('trips')}
         onGoLogin={() => setActiveTab('profile')}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -535,7 +537,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: HORIZON.oceanDark,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 0
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 44
   },
   topHeader: {
     backgroundColor: HORIZON.oceanDark,

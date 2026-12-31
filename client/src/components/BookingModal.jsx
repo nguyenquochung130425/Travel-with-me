@@ -407,7 +407,7 @@ export function BookingModal({
                   <div className="vietqr-preview-box animate-fade-in">
                     <div className="qr-image-wrapper">
                       <img
-                        src={`https://img.vietqr.io/image/970422-0912345678-compact2.png?amount=${finalPaymentAmount}&addInfo=${encodeURIComponent(`TWMPAY ${contactPhone || 'DONHANG'}`)}&accountName=${encodeURIComponent('CONG TY DU LICH TRAVEL WITH ME')}`}
+                        src={`https://img.vietqr.io/image/970436-1027250930-compact2.png?amount=${finalPaymentAmount}&addInfo=${encodeURIComponent(`TWMPAY ${contactPhone || 'DONHANG'}`)}&accountName=${encodeURIComponent('CONG TY DU LICH TRAVEL WITH ME')}`}
                         alt="VietQR code preview"
                         className="vietqr-img"
                         onError={(e) => {
@@ -417,8 +417,8 @@ export function BookingModal({
                     </div>
                     <div className="qr-transfer-instructions">
                       <h5>{tx('Hướng dẫn thanh toán VietQR 24/7:', 'VietQR 24/7 Transfer Instructions:')}</h5>
-                      <p>{tx('Ngân hàng:', 'Bank:')} <strong>MBBank ({tx('Ngân hàng Quân Đội', 'Military Bank')})</strong></p>
-                      <p>{tx('Số tài khoản:', 'Account Number:')} <strong>0912345678</strong></p>
+                      <p>{tx('Ngân hàng:', 'Bank:')} <strong>Vietcombank ({tx('Ngân hàng Ngoại thương Việt Nam', 'Foreign Trade Bank of Vietnam')})</strong></p>
+                      <p>{tx('Số tài khoản:', 'Account Number:')} <strong>1027250930</strong></p>
                       <p>{tx('Chủ tài khoản:', 'Beneficiary:')} <strong>CONG TY DU LICH TRAVEL WITH ME</strong></p>
                       <p>{tx('Số tiền:', 'Amount:')} <strong className="text-emerald">{formatPrice(finalPaymentAmount)}</strong></p>
                       <p>{tx('Cú pháp đối soát:', 'Transfer Memo:')} <strong>TWMPAY &lt;{tx('Mã_Đơn', 'BookingCode')}&gt;</strong> ({tx('sẽ tự động tạo chính xác ngay bước sau', 'generated automatically at next step')})</p>
